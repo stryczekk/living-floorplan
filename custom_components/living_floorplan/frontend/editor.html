@@ -2836,7 +2836,7 @@ polyline.ov-sketch.live { fill: none; }
     }
   ]
 };
-window.FLOORPLAN_BUILD = "1.0.6 · 19.11, 00:11";</script>
+window.FLOORPLAN_BUILD = "1.0.7 · 10.12, 21:23";</script>
 <script type="module">
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -3470,18 +3470,18 @@ function style(N3) {
     .${N3.lock}.${N3.isOpen} .${N3.lockOpen} { display: inline; }
     .${N3.lock}.${N3.isOpen} { fill: #e57373; stroke: #e57373; }
     .${N3.lock}.${N3.isArmed} { fill: #ffab40; stroke: #ffab40; }
-    .light.on { fill: #ffc300; stroke: #ffc300; }
+    .light.on { fill: var(--lc-live, var(--lc-set, #ffc300)); stroke: var(--lc-live, var(--lc-set, #ffc300)); }
     .light.on .glow { opacity: 1; }
     .light.on .glow-dim { opacity: 0.55; }
     .light.on .bulb { filter: url(#bulb-glow); }
-    .light.on ~ .bulb-shared:not(.chandelier) { fill: #ffc300; stroke: #ffc300; filter: url(#bulb-glow); }
+    .light.on ~ .bulb-shared:not(.chandelier) { fill: var(--lc-set, #ffc300); stroke: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
     /* a chandelier: its arms light with either circuit, each bulb with its own circuit (the hub stays dark) */
     .chandelier .ch-arm { fill: none; stroke-width: 0.7; stroke-linecap: round; }
     .chandelier .ch-hub { stroke: none; }
     .chandelier .ch-b { stroke: none; }
-    .light.on ~ .chandelier { stroke: #ffc300; }
-    .light.circuit-small.on ~ .chandelier .ch-1, .light.circuit-large.on ~ .chandelier .ch-3 { fill: #ffc300; filter: url(#bulb-glow); }
-    .light[data-kind="night"].on { fill: #ffab40; stroke: #ffab40; }
+    .light.on ~ .chandelier { stroke: var(--lc-set, #ffc300); }
+    .light.circuit-small.on ~ .chandelier .ch-1, .light.circuit-large.on ~ .chandelier .ch-3 { fill: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
+    .light[data-kind="night"].on { fill: var(--lc-live, var(--lc-set, #ffab40)); stroke: var(--lc-live, var(--lc-set, #ffab40)); }
     /* room names are hidden; a class on the layer shows them */
     #room-labels.${N3.isShown} { display: inline; }
     .glow { pointer-events: none; }
@@ -4891,11 +4891,18 @@ function bulbUse(b, kind, upright, cls = "bulb") {
   const scale2 = kind === "night" ? ` scale(${NIGHT_BULB_SCALE})` : "";
   return `<use class="${cls}" href="#bulb" transform="translate(${n4(b[0])} ${n4(b[1])}) rotate(${n4(rot)})${scale2}"/>`;
 }
+var SYMBOL_WHITES = { warm: "#ffc300", neutral: "#f2d58c", cool: "#7fc0ff" };
+function symbolWhite(c) {
+  if (!c) return null;
+  if (SYMBOL_WHITES[c]) return SYMBOL_WHITES[c];
+  return /^#[0-9a-f]{3,8}$/i.test(String(c).trim()) ? String(c).trim() : null;
+}
+var lcStyle = (c) => symbolWhite(c) ? `--lc-set: ${symbolWhite(c)}` : void 0;
 function light(l, clipOf, upright) {
   const g = GLOW[l.kind] || GLOW.ceiling;
   const clip = l.outdoor ? null : clipOf(l.room);
   const bulbs = l.bulbs || [];
-  const head2 = `    <g${attrs({ id: l.id, "data-entity": l.entity, class: "light", "data-kind": l.kind, "data-outdoor": l.outdoor ? "true" : void 0, "data-watts": watts(l.watts) })}>`;
+  const head2 = `    <g${attrs({ id: l.id, "data-entity": l.entity, class: "light", "data-kind": l.kind, "data-outdoor": l.outdoor ? "true" : void 0, "data-watts": watts(l.watts), style: lcStyle(l.color) })}>`;
   const lines = [head2];
   const R = l.glow_r || g.r;
   const glows = l.glows || (bulbs.length ? bulbs.map((b) => ({ at: b, r: R })) : l.strip ? [{ at: [l.strip[0] + l.strip[2] / 2, l.strip[1] + l.strip[3] / 2], r: R }] : []);
@@ -4921,7 +4928,7 @@ function light(l, clipOf, upright) {
 var clipAttr2 = (id) => id ? ` clip-path="url(#${id})"` : "";
 function fixture(f, clipOf, upright) {
   const clip = clipOf(f.room);
-  const lines = [`    <g id="${f.id}">`];
+  const lines = [`    <g${attrs({ id: f.id, style: lcStyle(f.color) })}>`];
   const two = f.circuits.length === 2;
   const smallAt = two ? (f.circuits.findIndex((c) => c.dim) + 1 || 2) - 1 : -1;
   f.circuits.forEach((c, i) => {
@@ -5629,6 +5636,11 @@ var STRINGS = {
     dev_hint_rail: "Click the rail's corners one by one (an L, a U...); Enter, a click on the last corner or Esc finishes it - then click its bulbs onto it.",
     watts: "Power (W)",
     watts_all: "Power, all bulbs (W)",
+    light_color: "Light colour",
+    white_auto: "From the entity (warm)",
+    white_warm: "Warm white",
+    white_neutral: "Neutral white",
+    white_cool: "Cool white",
     entity: "Entity",
     glow_r: "Glow radius (cm)",
     bulbs: "Bulbs",
@@ -6305,6 +6317,11 @@ var STRINGS = {
     dev_hint_rail: "Klikaj kolejne naro\u017Cniki szyny (L, U\u2026); Enter, klik w ostatni naro\u017Cnik albo Esc ko\u0144czy \u2014 potem klikaj \u017Car\xF3wki na szynie.",
     watts: "Moc (W)",
     watts_all: "Moc wszystkich \u017Car\xF3wek (W)",
+    light_color: "Barwa \u015Bwiat\u0142a",
+    white_auto: "Z encji (ciep\u0142a)",
+    white_warm: "Ciep\u0142a bia\u0142a",
+    white_neutral: "Neutralna bia\u0142a",
+    white_cool: "Zimna bia\u0142a",
     entity: "Encja",
     glow_r: "Promie\u0144 po\u015Bwiaty (cm)",
     bulbs: "\u017Bar\xF3wki",
@@ -6981,6 +6998,11 @@ var STRINGS = {
     dev_hint_rail: "Die Ecken der Schiene nacheinander klicken (ein L, ein U...); Enter, ein Klick auf die letzte Ecke oder Esc beendet sie - dann ihre Leuchten daraufklicken.",
     watts: "Leistung (W)",
     watts_all: "Leistung, alle Leuchtmittel (W)",
+    light_color: "Lichtfarbe",
+    white_auto: "Von der Entit\xE4t (warm)",
+    white_warm: "Warmwei\xDF",
+    white_neutral: "Neutralwei\xDF",
+    white_cool: "Kaltwei\xDF",
     entity: "Entit\xE4t",
     glow_r: "Leuchtradius (cm)",
     bulbs: "Leuchtmittel",
@@ -11246,6 +11268,14 @@ function field(label, key2, value, kind = "text", extra = "") {
   if (kind === "check") return `<div class="row"><span></span><label><input data-df="${key2}" type="checkbox"${value ? " checked" : ""}> ${label}</label></div>`;
   return `<div class="row"><span>${label}</span><input data-df="${key2}" type="${kind}" value="${esc4(value ?? "")}" ${extra}></div>`;
 }
+function whiteField(x) {
+  const opts = ["", "warm", "neutral", "cool"].map((v) => `<option value="${v}"${(x.color || "") === v ? " selected" : ""}>${t(v ? "white_" + v : "white_auto")}</option>`).join("");
+  return `<div class="row"><span>${t("light_color")}</span><select data-df="color">${opts}</select></div>`;
+}
+var setWhite = (y, v) => {
+  if (v) y.color = v;
+  else delete y.color;
+};
 function pieceIcon(kind) {
   const [w, d] = FURNITURE_SIZE[kind] || [60, 60];
   const m = Math.max(w, d) * 0.56;
@@ -11685,6 +11715,7 @@ function devicePanel(box) {
       };
       sets.w1 = watt(0);
       sets.w2 = watt(1);
+      sets.color = setWhite;
       const nb = (k) => (y, v) => {
         if (v === "") {
           delete y.circuits[k].bulbs;
@@ -11701,11 +11732,12 @@ function devicePanel(box) {
         if (v) y.name = v;
         else delete y.name;
       };
-      form = `<h3>${t("d_fixture")}</h3>${id()}${field(t("name"), "name", x.name ?? "", "text", `placeholder="${t("fixture_name_auto")}"`)}${field(t("circuit_large"), "e1", x.circuits[0].entity)}${nbf(0, 3)}${field(t("watts"), "w1", x.circuits[0].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${field(t("circuit_small"), "e2", x.circuits[1].entity)}${nbf(1, 1)}${field(t("watts"), "w2", x.circuits[1].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${where()}`;
+      form = `<h3>${t("d_fixture")}</h3>${id()}${field(t("name"), "name", x.name ?? "", "text", `placeholder="${t("fixture_name_auto")}"`)}${field(t("circuit_large"), "e1", x.circuits[0].entity)}${nbf(0, 3)}${field(t("watts"), "w1", x.circuits[0].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${field(t("circuit_small"), "e2", x.circuits[1].entity)}${nbf(1, 1)}${field(t("watts"), "w2", x.circuits[1].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${whiteField(x)}${where()}`;
     } else if (L === "lights") {
       sets.kind = (y, v) => {
         y.kind = v;
       };
+      sets.color = setWhite;
       sets.glow_r = (y, v) => {
         if (v === "") delete y.glow_r;
         else y.glow_r = Number(v);
@@ -11739,6 +11771,7 @@ function devicePanel(box) {
         ${field(t("glow_r"), "glow_r", x.glow_r ?? "", "number", 'min="5" placeholder="auto"')}
         ${n5 === 1 ? row(t("bulbs"), `<b>1</b>`) : ""}
         ${field(t("watts_all"), "watts", x.watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}
+        ${whiteField(x)}
         ${field(t("beam"), "beam", x.beam ?? "", "number", 'min="10" max="360" step="15" placeholder="360"')}
         ${x.kind === "strip" && x.beam ? field(t("beam_dir"), "beam_dir", x.beam_dir ?? 0, "number", 'step="15"') : ""}
         ${b && turns && n5 === 1 ? field(t("rotation"), "rot", b[2] ?? 0, "number", 'step="15"') : ""}

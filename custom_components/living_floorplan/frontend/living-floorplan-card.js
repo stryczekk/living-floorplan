@@ -391,18 +391,18 @@ function style(N3) {
     .${N3.lock}.${N3.isOpen} .${N3.lockOpen} { display: inline; }
     .${N3.lock}.${N3.isOpen} { fill: #e57373; stroke: #e57373; }
     .${N3.lock}.${N3.isArmed} { fill: #ffab40; stroke: #ffab40; }
-    .light.on { fill: #ffc300; stroke: #ffc300; }
+    .light.on { fill: var(--lc-live, var(--lc-set, #ffc300)); stroke: var(--lc-live, var(--lc-set, #ffc300)); }
     .light.on .glow { opacity: 1; }
     .light.on .glow-dim { opacity: 0.55; }
     .light.on .bulb { filter: url(#bulb-glow); }
-    .light.on ~ .bulb-shared:not(.chandelier) { fill: #ffc300; stroke: #ffc300; filter: url(#bulb-glow); }
+    .light.on ~ .bulb-shared:not(.chandelier) { fill: var(--lc-set, #ffc300); stroke: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
     /* a chandelier: its arms light with either circuit, each bulb with its own circuit (the hub stays dark) */
     .chandelier .ch-arm { fill: none; stroke-width: 0.7; stroke-linecap: round; }
     .chandelier .ch-hub { stroke: none; }
     .chandelier .ch-b { stroke: none; }
-    .light.on ~ .chandelier { stroke: #ffc300; }
-    .light.circuit-small.on ~ .chandelier .ch-1, .light.circuit-large.on ~ .chandelier .ch-3 { fill: #ffc300; filter: url(#bulb-glow); }
-    .light[data-kind="night"].on { fill: #ffab40; stroke: #ffab40; }
+    .light.on ~ .chandelier { stroke: var(--lc-set, #ffc300); }
+    .light.circuit-small.on ~ .chandelier .ch-1, .light.circuit-large.on ~ .chandelier .ch-3 { fill: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
+    .light[data-kind="night"].on { fill: var(--lc-live, var(--lc-set, #ffab40)); stroke: var(--lc-live, var(--lc-set, #ffab40)); }
     /* room names are hidden; a class on the layer shows them */
     #room-labels.${N3.isShown} { display: inline; }
     .glow { pointer-events: none; }
@@ -1866,11 +1866,18 @@ function bulbUse(b, kind, upright, cls = "bulb") {
   const scale2 = kind === "night" ? ` scale(${NIGHT_BULB_SCALE})` : "";
   return `<use class="${cls}" href="#bulb" transform="translate(${n4(b[0])} ${n4(b[1])}) rotate(${n4(rot)})${scale2}"/>`;
 }
+var SYMBOL_WHITES = { warm: "#ffc300", neutral: "#f2d58c", cool: "#7fc0ff" };
+function symbolWhite(c) {
+  if (!c) return null;
+  if (SYMBOL_WHITES[c]) return SYMBOL_WHITES[c];
+  return /^#[0-9a-f]{3,8}$/i.test(String(c).trim()) ? String(c).trim() : null;
+}
+var lcStyle = (c) => symbolWhite(c) ? `--lc-set: ${symbolWhite(c)}` : void 0;
 function light(l, clipOf, upright) {
   const g = GLOW[l.kind] || GLOW.ceiling;
   const clip = l.outdoor ? null : clipOf(l.room);
   const bulbs = l.bulbs || [];
-  const head2 = `    <g${attrs({ id: l.id, "data-entity": l.entity, class: "light", "data-kind": l.kind, "data-outdoor": l.outdoor ? "true" : void 0, "data-watts": watts(l.watts) })}>`;
+  const head2 = `    <g${attrs({ id: l.id, "data-entity": l.entity, class: "light", "data-kind": l.kind, "data-outdoor": l.outdoor ? "true" : void 0, "data-watts": watts(l.watts), style: lcStyle(l.color) })}>`;
   const lines = [head2];
   const R = l.glow_r || g.r;
   const glows = l.glows || (bulbs.length ? bulbs.map((b) => ({ at: b, r: R })) : l.strip ? [{ at: [l.strip[0] + l.strip[2] / 2, l.strip[1] + l.strip[3] / 2], r: R }] : []);
@@ -1896,7 +1903,7 @@ function light(l, clipOf, upright) {
 var clipAttr2 = (id) => id ? ` clip-path="url(#${id})"` : "";
 function fixture(f, clipOf, upright) {
   const clip = clipOf(f.room);
-  const lines = [`    <g id="${f.id}">`];
+  const lines = [`    <g${attrs({ id: f.id, style: lcStyle(f.color) })}>`];
   const two = f.circuits.length === 2;
   const smallAt = two ? (f.circuits.findIndex((c) => c.dim) + 1 || 2) - 1 : -1;
   f.circuits.forEach((c, i) => {
@@ -2383,6 +2390,12 @@ function visibility(px, py, segs, R, steps = 72, beam = null) {
   }
   return out;
 }
+var WHITES = { warm: "rgb(255, 200, 110)", neutral: "rgb(255, 238, 205)", cool: "rgb(210, 228, 255)" };
+function whiteOf(c) {
+  if (!c) return null;
+  if (WHITES[c]) return WHITES[c];
+  return /^(#[0-9a-f]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/i.test(String(c).trim()) ? String(c).trim() : null;
+}
 function bulbsOf(model) {
   const k = model.canvas && model.canvas.cm_per_svg || 1;
   const out = [];
@@ -2396,7 +2409,7 @@ function bulbsOf(model) {
       for (const c of l.circuits || []) {
         if (!c.entity) continue;
         const at = c.at || l.at;
-        if (at) out.push({ entity: c.entity, kind: "main", x: at[0], y: at[1], R: reach2("main", c.watts), watts: c.watts });
+        if (at) out.push({ entity: c.entity, kind: "main", x: at[0], y: at[1], R: reach2("main", c.watts), watts: c.watts, color: whiteOf(l.color) });
       }
       continue;
     }
@@ -2415,7 +2428,8 @@ function bulbsOf(model) {
       return { dir: dir - 90, angle };
     };
     const per = Number(l.watts) > 0 && pts3.length ? Number(l.watts) / pts3.length : null;
-    for (const b of pts3) out.push({ entity: l.entity, kind: l.kind || "ceiling", x: b[0], y: b[1], R: reach2(l.kind, per), watts: per, beam: beamOf(b) });
+    const R = Number(l.reach) > 0 ? Number(l.reach) / k : null;
+    for (const b of pts3) out.push({ entity: l.entity, kind: l.kind || "ceiling", x: b[0], y: b[1], R: R || reach2(l.kind, per), watts: per, beam: beamOf(b), color: whiteOf(l.color) });
   }
   return out;
 }
@@ -2434,11 +2448,12 @@ function lightLayer(model, { closedDoors = /* @__PURE__ */ new Set(), idPrefix =
     const stop = (o, a) => `<stop offset="${o}" style="stop-color: var(--fc-light-color, #ffcf73)" stop-opacity="${a}"/>`;
     const grad = `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fmt(x)}" cy="${fmt(y)}" r="${fmt(b.R)}">` + stop(0, 0.72) + stop(0.35, 0.32) + stop(1, 0) + `</radialGradient>`;
     const d = "M" + poly.map((p2) => fmt(p2[0]) + " " + fmt(p2[1])).join(" L") + " Z";
-    if (!groups.has(b.entity)) groups.set(b.entity, { defs: [], paths: [] });
+    if (!groups.has(b.entity)) groups.set(b.entity, { defs: [], paths: [], color: null });
+    if (b.color) groups.get(b.entity).color = b.color;
     groups.get(b.entity).defs.push(grad);
     groups.get(b.entity).paths.push(`<path d="${d}" fill="url(#${id})"/>`);
   });
-  const body = [...groups].map(([entity, g]) => `<g class="lf" style="opacity: 0" data-lf="${entity.replace(/"/g, "&quot;")}"><defs>${g.defs.join("")}</defs>${g.paths.join("")}</g>`).join("");
+  const body = [...groups].map(([entity, g]) => `<g class="lf" style="opacity: 0" data-lf="${entity.replace(/"/g, "&quot;")}"${g.color ? ` data-color="${g.color}"` : ""}><defs>${g.defs.join("")}</defs>${g.paths.join("")}</g>`).join("");
   return `<g id="light-field" pointer-events="none">${body}</g>`;
 }
 
@@ -2629,6 +2644,9 @@ function applyStates(svg, states, locale = "en", paint = (c) => c) {
   each(".light[data-entity]", (el) => {
     const s = st(el.dataset.entity), on = s?.state === "on";
     set(el, "on", on);
+    const lc = on ? lightColor(s.attributes || {}) : null;
+    if (lc) el.style.setProperty("--lc-live", lc);
+    else el.style.removeProperty("--lc-live");
     el.querySelectorAll(".glow, .glow-dim").forEach((g) => {
       g.style.opacity = on && level(s) < 1 ? String(level(s)) : "";
     });
@@ -2636,7 +2654,7 @@ function applyStates(svg, states, locale = "en", paint = (c) => c) {
   each("[data-lf]", (g) => {
     const s = st(g.dataset.lf);
     g.style.opacity = s?.state === "on" ? String(level(s)) : "0";
-    const c = s?.state === "on" ? lightColor(s.attributes || {}) : null;
+    const c = s?.state === "on" ? lightColor(s.attributes || {}) || g.dataset.color || null : null;
     if (c) g.style.setProperty("--fc-light-color", c);
     else g.style.removeProperty("--fc-light-color");
   });
@@ -3730,7 +3748,7 @@ function backCloses(key2, onBack) {
 // card/card.js
 var CARD_NAME = "living-floorplan-card";
 var OLD_CARD_NAME = "house-floorplan-card";
-var VERSION = "1.0.6";
+var VERSION = "1.0.7";
 var LOADED_FROM = (() => {
   try {
     return new URL(import.meta.url);

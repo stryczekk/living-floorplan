@@ -159,7 +159,15 @@ export function visibility(px, py, segs, R, steps = 72, beam = null) {
   return out;
 }
 
-// Bulbs of the lowered model, per light entity: [{ entity, kind, x, y, R, watts }].
+// A lamp's own white (model `color`), for lamps whose entity has no colour (relays, switches); a CSS colour is taken as is.
+export const WHITES = { warm: "rgb(255, 200, 110)", neutral: "rgb(255, 238, 205)", cool: "rgb(210, 228, 255)" };
+export function whiteOf(c) {
+  if (!c) return null;
+  if (WHITES[c]) return WHITES[c];
+  return /^(#[0-9a-f]{3,8}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/i.test(String(c).trim()) ? String(c).trim() : null;
+}
+
+// Bulbs of the lowered model, per light entity: [{ entity, kind, x, y, R, watts, color }].
 export function bulbsOf(model) {
   const k = (model.canvas && model.canvas.cm_per_svg) || 1;
   const out = [];
@@ -174,7 +182,7 @@ export function bulbsOf(model) {
       for (const c of l.circuits || []) {
         if (!c.entity) continue;
         const at = c.at || l.at;
-        if (at) out.push({ entity: c.entity, kind: "main", x: at[0], y: at[1], R: reach("main", c.watts), watts: c.watts });
+        if (at) out.push({ entity: c.entity, kind: "main", x: at[0], y: at[1], R: reach("main", c.watts), watts: c.watts, color: whiteOf(l.color) });
       }
       continue;
     }
@@ -197,7 +205,9 @@ export function bulbsOf(model) {
     };
     // a lamp's power is shared by its bulbs
     const per = Number(l.watts) > 0 && pts.length ? Number(l.watts) / pts.length : null;
-    for (const b of pts) out.push({ entity: l.entity, kind: l.kind || "ceiling", x: b[0], y: b[1], R: reach(l.kind, per), watts: per, beam: beamOf(b) });
+    // reach: this light's own reach in cm (an outdoor string of icicle lights lights only the eaves), else its kind's
+    const R = Number(l.reach) > 0 ? Number(l.reach) / k : null;
+    for (const b of pts) out.push({ entity: l.entity, kind: l.kind || "ceiling", x: b[0], y: b[1], R: R || reach(l.kind, per), watts: per, beam: beamOf(b), color: whiteOf(l.color) });
   }
   return out;
 }
@@ -217,19 +227,20 @@ export function lightLayer(model, { closedDoors = new Set(), idPrefix = "lf" } =
     const poly = visibility(x, y, segs, b.R, 72, b.beam);
     if (poly.length < 3) return;
     const id = idPrefix + "-g" + i;
-    // the colour comes from the lamp's group (--fc-light-color, set from rgb_color / colour temperature)
+    // the colour comes from the lamp's group (--fc-light-color, set from rgb_color / colour temperature / the lamp's own white)
     const stop = (o, a) => `<stop offset="${o}" style="stop-color: var(--fc-light-color, #ffcf73)" stop-opacity="${a}"/>`;
     const grad = `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${fmt(x)}" cy="${fmt(y)}" r="${fmt(b.R)}">` +
       stop(0, 0.72) + stop(0.35, 0.32) + stop(1, 0) + `</radialGradient>`;
     const d = "M" + poly.map((p) => fmt(p[0]) + " " + fmt(p[1])).join(" L") + " Z";
-    if (!groups.has(b.entity)) groups.set(b.entity, { defs: [], paths: [] });
+    if (!groups.has(b.entity)) groups.set(b.entity, { defs: [], paths: [], color: null });
+    if (b.color) groups.get(b.entity).color = b.color;
     groups.get(b.entity).defs.push(grad);
     groups.get(b.entity).paths.push(`<path d="${d}" fill="url(#${id})"/>`);
   });
   // the gradients live inside their lamp's group, so they inherit its colour
   // each group starts dark: the card sets its opacity from the state (at full strength it faded out on every new drawing)
   const body = [...groups].map(([entity, g]) =>
-    `<g class="lf" style="opacity: 0" data-lf="${entity.replace(/"/g, "&quot;")}"><defs>${g.defs.join("")}</defs>${g.paths.join("")}</g>`).join("");
+    `<g class="lf" style="opacity: 0" data-lf="${entity.replace(/"/g, "&quot;")}"${g.color ? ` data-color="${g.color}"` : ""}><defs>${g.defs.join("")}</defs>${g.paths.join("")}</g>`).join("");
   return `<g id="light-field" pointer-events="none">${body}</g>`;
 }
 

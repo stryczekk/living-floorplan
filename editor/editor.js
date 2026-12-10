@@ -2144,6 +2144,13 @@ function field(label, key, value, kind = "text", extra = "") {
   if (kind === "check") return `<div class="row"><span></span><label><input data-df="${key}" type="checkbox"${value ? " checked" : ""}> ${label}</label></div>`;
   return `<div class="row"><span>${label}</span><input data-df="${key}" type="${kind}" value="${esc(value ?? "")}" ${extra}></div>`;
 }
+// a lamp's white for the card's light, for lamps whose entity has no colour of its own (relays, switches)
+function whiteField(x) {
+  const opts = ["", "warm", "neutral", "cool"].map((v) =>
+    `<option value="${v}"${(x.color || "") === v ? " selected" : ""}>${t(v ? "white_" + v : "white_auto")}</option>`).join("");
+  return `<div class="row"><span>${t("light_color")}</span><select data-df="color">${opts}</select></div>`;
+}
+const setWhite = (y, v) => { if (v) y.color = v; else delete y.color; };
 // the devices tool: what to place, in groups
 // --- furniture ------------------------------------------------------------------------------------------------
 // a piece's own drawing as the tile's icon
@@ -2509,6 +2516,7 @@ function devicePanel(box) {
       // power of each circuit (all its bulbs), for energy and cost in a card
       const watt = (k) => (y, v) => { if (v === "") delete y.circuits[k].watts; else y.circuits[k].watts = Number(v); };
       sets.w1 = watt(0); sets.w2 = watt(1);
+      sets.color = setWhite;
       // how many bulbs each circuit has: the chandelier is drawn with that many (empty: 3 large, 1 small)
       const nb = (k) => (y, v) => { if (v === "") { delete y.circuits[k].bulbs; return; } const b = Math.round(Number(v));
         if (!(b >= 1 && b <= 12)) return t("bulbs_1_12"); y.circuits[k].bulbs = b; };
@@ -2520,9 +2528,10 @@ function devicePanel(box) {
         `${field(t("circuit_large"), "e1", x.circuits[0].entity)}` +
         `${nbf(0, 3)}${field(t("watts"), "w1", x.circuits[0].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}` +
         `${field(t("circuit_small"), "e2", x.circuits[1].entity)}` +
-        `${nbf(1, 1)}${field(t("watts"), "w2", x.circuits[1].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${where()}`;
+        `${nbf(1, 1)}${field(t("watts"), "w2", x.circuits[1].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${whiteField(x)}${where()}`;
     } else if (L === "lights") {
       sets.kind = (y, v) => { y.kind = v; };
+      sets.color = setWhite;
       sets.glow_r = (y, v) => { if (v === "") delete y.glow_r; else y.glow_r = Number(v); };
       sets.watts = (y, v) => { if (v === "") delete y.watts; else y.watts = Number(v); };
       sets.beam = setBeam; sets.beam_dir = (y, v) => { y.beam_dir = Number(v); };
@@ -2547,6 +2556,7 @@ function devicePanel(box) {
         ${field(t("glow_r"), "glow_r", x.glow_r ?? "", "number", 'min="5" placeholder="auto"')}
         ${n === 1 ? row(t("bulbs"), `<b>1</b>`) : ""}
         ${field(t("watts_all"), "watts", x.watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}
+        ${whiteField(x)}
         ${field(t("beam"), "beam", x.beam ?? "", "number", 'min="10" max="360" step="15" placeholder="360"')}
         ${x.kind === "strip" && x.beam ? field(t("beam_dir"), "beam_dir", x.beam_dir ?? 0, "number", 'step="15"') : ""}
         ${b && turns && n === 1 ? field(t("rotation"), "rot", b[2] ?? 0, "number", 'step="15"') : ""}

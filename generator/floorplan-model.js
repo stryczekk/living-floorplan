@@ -383,11 +383,21 @@ function bulbUse(b, kind, upright, cls = "bulb") {
   return `<use class="${cls}" href="#bulb" transform="translate(${n(b[0])} ${n(b[1])}) rotate(${n(rot)})${scale}"/>`;
 }
 
+// The lit symbol's colour for a lamp's chosen white (model `color`): stronger than the card's glow, so it shows on a light
+// background too. A CSS colour is taken as is. The card may override it live from the entity (--lc-live).
+const SYMBOL_WHITES = { warm: "#ffc300", neutral: "#f2d58c", cool: "#7fc0ff" };
+export function symbolWhite(c) {
+  if (!c) return null;
+  if (SYMBOL_WHITES[c]) return SYMBOL_WHITES[c];
+  return /^#[0-9a-f]{3,8}$/i.test(String(c).trim()) ? String(c).trim() : null;
+}
+const lcStyle = (c) => (symbolWhite(c) ? `--lc-set: ${symbolWhite(c)}` : undefined);
+
 function light(l, clipOf, upright) {
   const g = GLOW[l.kind] || GLOW.ceiling;
   const clip = l.outdoor ? null : clipOf(l.room);
   const bulbs = l.bulbs || [];
-  const head = `    <g${attrs({ id: l.id, "data-entity": l.entity, class: "light", "data-kind": l.kind, "data-outdoor": l.outdoor ? "true" : undefined, "data-watts": watts(l.watts) })}>`;
+  const head = `    <g${attrs({ id: l.id, "data-entity": l.entity, class: "light", "data-kind": l.kind, "data-outdoor": l.outdoor ? "true" : undefined, "data-watts": watts(l.watts), style: lcStyle(l.color) })}>`;
   const lines = [head];
   // default glows: one per bulb; an LED strip without bulbs glows from its middle
   const R = l.glow_r || g.r; // glow_r: this light's own radius instead of its kind's
@@ -421,7 +431,7 @@ const clipAttr2 = (id) => (id ? ` clip-path="url(#${id})"` : "");
 // Two circuits (e.g. 2 + 3 bulbs): a chandelier, each circuit lighting its own bulbs (.circuit-small / .circuit-large).
 function fixture(f, clipOf, upright) {
   const clip = clipOf(f.room);
-  const lines = [`    <g id="${f.id}">`];
+  const lines = [`    <g${attrs({ id: f.id, style: lcStyle(f.color) })}>`];
   const two = f.circuits.length === 2;
   const smallAt = two ? (f.circuits.findIndex((c) => c.dim) + 1 || 2) - 1 : -1;
   f.circuits.forEach((c, i) => {

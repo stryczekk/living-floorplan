@@ -211,3 +211,38 @@ test("readings: a bin's collection day, the weather, a value with its unit", () 
   assert.equal(readingText("weather", { entity_id: "weather.home", state: "rainy", attributes: { temperature: 7.4 } }, "pl"), "7° deszcz");
   assert.equal(readingText("info", { state: "21.5", attributes: { unit_of_measurement: "°C" } }), "21.5 °C");
 });
+
+test("a light's own reach (cm) wins over its kind's", () => {
+  const model = { canvas: { cm_per_svg: 2 }, lights: [
+    { id: "a", entity: "switch.eaves", kind: "strip", strip: [0, 0, 1, 100], reach: 40 },
+    { id: "b", entity: "light.strip", kind: "strip", strip: [10, 0, 1, 100] },
+  ] };
+  const b = bulbsOf(model);
+  assert.ok(b.filter((x) => x.entity === "switch.eaves").every((x) => x.R === 20));
+  assert.ok(b.filter((x) => x.entity === "light.strip").every((x) => x.R > 20));
+});
+
+test("a lamp's own white: on its group, a bad colour ignored", async () => {
+  const { whiteOf, WHITES } = await import("../../card/lighting.js");
+  assert.equal(whiteOf("cool"), WHITES.cool);
+  assert.equal(whiteOf("#aabbcc"), "#aabbcc");
+  assert.equal(whiteOf('red" onload="x'), null);
+  assert.equal(whiteOf(undefined), null);
+  const m = { canvas: { cm_per_svg: 2 }, lights: [{ id: "a", entity: "switch.eaves", kind: "strip", strip: [0, 0, 1, 100], color: "cool" }] };
+  assert.match(lightLayer(m), new RegExp(`data-lf="switch.eaves" data-color="${WHITES.cool.replace(/[()]/g, "\\$&")}"`));
+});
+
+test("a lamp's chosen white colours its lit symbol, a fixture's shared icon too", async () => {
+  const { generateSvg, symbolWhite } = await import("../../generator/floorplan-model.js");
+  const { readFileSync } = await import("node:fs");
+  const m = JSON.parse(readFileSync(new URL("../../examples/house.json", import.meta.url)));
+  m.lights.push(
+    { id: "a", entity: "switch.eaves", kind: "strip", strip: [0, 0, 1, 100], color: "cool", outdoor: true },
+    { id: "f", type: "fixture", at: [50, 50], color: "neutral", circuits: [{ id: "f-1", entity: "light.x1", r: 40 }] },
+    { id: "b", entity: "light.plain", kind: "ceiling", bulbs: [[20, 20]], outdoor: true });
+  const svg = generateSvg(m);
+  assert.match(svg, new RegExp(`id="a"[^>]*style="--lc-set: ${symbolWhite("cool")}"`));
+  assert.match(svg, new RegExp(`<g id="f" style="--lc-set: ${symbolWhite("neutral")}">`));
+  assert.doesNotMatch(svg, /id="b"[^>]*style=/);
+  assert.match(svg, /\.light\.on \{ fill: var\(--lc-live, var\(--lc-set, #ffc300\)\)/);
+});

@@ -22,18 +22,18 @@ export function style(N) {
     .${N.lock}.${N.isOpen} .${N.lockOpen} { display: inline; }
     .${N.lock}.${N.isOpen} { fill: #e57373; stroke: #e57373; }
     .${N.lock}.${N.isArmed} { fill: #ffab40; stroke: #ffab40; }
-    .light.on { fill: #ffc300; stroke: #ffc300; }
+    .light.on { fill: var(--lc-live, var(--lc-set, #ffc300)); stroke: var(--lc-live, var(--lc-set, #ffc300)); }
     .light.on .glow { opacity: 1; }
     .light.on .glow-dim { opacity: 0.55; }
     .light.on .bulb { filter: url(#bulb-glow); }
-    .light.on ~ .bulb-shared:not(.chandelier) { fill: #ffc300; stroke: #ffc300; filter: url(#bulb-glow); }
+    .light.on ~ .bulb-shared:not(.chandelier) { fill: var(--lc-set, #ffc300); stroke: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
     /* a chandelier: its arms light with either circuit, each bulb with its own circuit (the hub stays dark) */
     .chandelier .ch-arm { fill: none; stroke-width: 0.7; stroke-linecap: round; }
     .chandelier .ch-hub { stroke: none; }
     .chandelier .ch-b { stroke: none; }
-    .light.on ~ .chandelier { stroke: #ffc300; }
-    .light.circuit-small.on ~ .chandelier .ch-1, .light.circuit-large.on ~ .chandelier .ch-3 { fill: #ffc300; filter: url(#bulb-glow); }
-    .light[data-kind="night"].on { fill: #ffab40; stroke: #ffab40; }
+    .light.on ~ .chandelier { stroke: var(--lc-set, #ffc300); }
+    .light.circuit-small.on ~ .chandelier .ch-1, .light.circuit-large.on ~ .chandelier .ch-3 { fill: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
+    .light[data-kind="night"].on { fill: var(--lc-live, var(--lc-set, #ffab40)); stroke: var(--lc-live, var(--lc-set, #ffab40)); }
     /* room names are hidden; a class on the layer shows them */
     #room-labels.${N.isShown} { display: inline; }
     .glow { pointer-events: none; }

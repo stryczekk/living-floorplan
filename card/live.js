@@ -169,12 +169,16 @@ export function applyStates(svg, states, locale = "en", paint = (c) => c) {
   each(".light[data-entity]", (el) => {
     const s = st(el.dataset.entity), on = s?.state === "on";
     set(el, "on", on);
+    // the symbol in the entity's own colour when it has one (else the white chosen in the editor, --lc-set)
+    const lc = on ? lightColor(s.attributes || {}) : null;
+    if (lc) el.style.setProperty("--lc-live", lc); else el.style.removeProperty("--lc-live");
     el.querySelectorAll(".glow, .glow-dim").forEach((g) => { g.style.opacity = on && level(s) < 1 ? String(level(s)) : ""; });
   });
   each("[data-lf]", (g) => {
     const s = st(g.dataset.lf);
     g.style.opacity = s?.state === "on" ? String(level(s)) : "0";
-    const c = s?.state === "on" ? lightColor(s.attributes || {}) : null;
+    // the entity's own colour wins; else the white chosen for the lamp in the editor (data-color)
+    const c = s?.state === "on" ? lightColor(s.attributes || {}) || g.dataset.color || null : null;
     if (c) g.style.setProperty("--fc-light-color", c); else g.style.removeProperty("--fc-light-color");
   });
   each(".cover[data-entity]", (el) => {

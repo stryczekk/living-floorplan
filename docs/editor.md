@@ -59,6 +59,11 @@ can *stop the light* (a glass wall) or let it through.
 A **light is a circuit**: one entity, its bulbs where they are. Shift + click adds a bulb to the selected circuit;
 *Merge* joins lamps into one circuit, *Take out* splits a bulb off. Each bulb has its own direction and beam angle
 (spotlights, wall lights). `Power (W)` is used for energy and cost (the card's light map, Entity Insights).
+In the plan JSON a light may also carry `reach` (cm): how far its light goes on the card instead of its kind's default
+(e.g. icicle lights along the eaves that should light only a narrow band).
+*Light colour* (warm / neutral / cool white, JSON `color`) tints the card's light for lamps whose entity has no colour of
+its own (relays, plain switches), and the lamp's symbol when lit; a lamp reporting `rgb_color` or a colour temperature
+keeps its own (the symbol follows it too).
 
 **Two-circuit chandelier**: one lamp, two entities (e.g. a 2 + 3 bulb chandelier switched as "x2" and "x3"), with the
 number of bulbs on each circuit - the plan draws it with that many arms, each circuit lighting its own bulbs. *Name* is
