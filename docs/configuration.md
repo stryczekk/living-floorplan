@@ -148,6 +148,7 @@ floor: first-floor                 # open on this floor
 | `kiosk` | - | `{ idle: 60, night_dim: "22:00-06:00" \| sun, dim: 0.4 }` - tablet mode |
 | `lasso` | `true` | the ◌ lasso |
 | `widgets` | - | `[{ type: clock \| calendar \| state \| button, entity?, attribute?, name?, icon?, tap_action?, hold_action?, at? }]`; `name` can carry the entity's attributes: `"Bins · {when}"` (`{state}` = its state) |
+| `summary` | - | `true` or a list of `lights`, `covers`, `openings`, `climate`: the house in numbers under the plan ("7 of 40" lights on); each viewer can switch it in ⚙ |
 | `hide` | - | layers hidden on load: `idle_lights`, `sensors`, `devices`, `cameras`, `furniture` |
 | `theme` | `auto` | `dark` / `light`; `auto` follows Home Assistant |
 | `accent` | yellow | `#rrggbb` for the selected buttons and the time line |

@@ -81,6 +81,12 @@ open while it is cold outside (`cold`), and your own [`alerts`](configuration.md
 
 ![Alerts](images/alerts.png)
 
+## The house in numbers
+
+`summary: true` (or ⚙ → *The house in numbers*) adds a row under the plan: how many lights are on, covers open, windows and
+doors open, and the temperature inside (the middle one of the rooms), over every floor. A tap opens the list - turn a light off,
+move a cover - while the plan shows where they are.
+
 ## More
 
 - **Sun through the windows** (`sun`): the patch of sunlight each window throws on the floor, now or in time travel. Furniture

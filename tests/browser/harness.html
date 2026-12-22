@@ -851,6 +851,44 @@ if (shot) {
   check("settings: defaults bring the light field back", !!eg2.shadowRoot.querySelector("#light-field") && eg2.shadowRoot.querySelector("#room-labels").getAttribute("display") === "none");
   try { localStorage.clear(); } catch (e) {}
 
+  // the house in numbers: off by default, its chips, the list, the plan showing where
+  {
+    const off = await mount({}, fakeHass("night"), 600);
+    check("summary: off by default", off.shadowRoot.getElementById("fc-sum").hidden);
+    off.remove();
+    const hs = fakeHass("night");
+    const es = await mount({ summary: true }, hs, 600), sr = es.shadowRoot;
+    const chip = (k) => sr.querySelector(`#fc-sum [data-sum="${k}"]`);
+    check("summary: lights, covers, openings, the temperature", ["lights", "covers", "openings", "climate"].every(chip), sr.getElementById("fc-sum").textContent);
+    const m = chip("lights").querySelector(".big").textContent.match(/^(\d+) of (\d+)$/);
+    check("summary: lights of the whole house", m && Number(m[1]) > 0 && Number(m[2]) > Number(m[1]), chip("lights").textContent);
+    chip("lights").click(); await tick(100);
+    const box = sr.getElementById("fc-sum-list");
+    check("summary: a tap opens the list, the lights that are on first", !box.hidden && box.querySelectorAll(".body > .row").length === Number(m[1]) && box.querySelectorAll("details .row").length === m[2] - m[1],
+      box.querySelectorAll(".body > .row").length + " / " + m[1]);
+    const hit = [...sr.querySelectorAll("#stage .light.fc-hit")], lit = [...sr.querySelectorAll("#stage .light.on")];
+    check("summary: the plan shows them, the others step back", lit.length > 0 && lit.every((x) => hit.includes(x)) && hit.length < sr.querySelectorAll("#stage .light").length && /* (a chandelier as a whole) */ sr.getElementById("wrap").classList.contains("fc-focus"), hit.length + " / " + lit.length);
+    const n0 = calls.length, row = box.querySelector(".body > .row");
+    row.querySelector("[data-tog]").click();
+    const c0 = calls[calls.length - 1];
+    check("summary: a light turned off from the list", calls.length === n0 + 1 && c0[1] === "turn_off", JSON.stringify(c0));
+    const ids = c0[2].entity_id, st2 = { ...hs.states };
+    for (const x of ids) st2[x] = { ...st2[x], state: "off", last_updated: "later" };
+    es.hass = { ...hs, states: st2 }; await tick(100);
+    check("summary: its row stays in place, the number drops", box.querySelector(".body > .row") === row && !row.classList.contains("on") && chip("lights").querySelector(".big").textContent.startsWith(m[1] - 1 + " "), chip("lights").textContent);
+    chip("covers").click(); await tick(60);
+    check("summary: another chip changes the list", !!box.querySelector("[data-cmd]"));
+    chip("covers").click(); await tick(60);
+    check("summary: the same chip closes it, the plan is back", box.hidden && !sr.getElementById("wrap").classList.contains("fc-focus") && !sr.querySelector(".fc-hit"));
+    es._setPref("summary", false); await tick(60);
+    check("summary: switched off in the settings", sr.getElementById("fc-sum").hidden);
+    es._setPref("summary", true);
+    es.remove();
+    const only = await mount({ summary: ["covers"] }, fakeHass("night"), 600);
+    check("summary: only the kinds asked for", only.shadowRoot.querySelectorAll("#fc-sum .fc-chip").length === 1);
+    only.remove();
+  }
+
   // no model yet / a wrong path: the way to the editor
   const eo = await mount({ model: null }, fakeHass("night"), 600);
   const ob = eo.shadowRoot.querySelector("#info .onb-btn");

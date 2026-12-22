@@ -27,13 +27,14 @@ import { makePalette, indexer, encodeGif } from "./gif.js";
 import { normalizeHistory, statesAt } from "./timeline.js";
 import { sunPosition, sunPatches, sunLayer } from "./sun.js";
 import { trailLayer } from "./trail.js";
+import { SUMMARY_KINDS, normalizeSummary, summaryItems, summaryValue, isActive } from "./summary.js";
 import { hasProxy, proxyHistory } from "./influx.js";
 import { backCloses } from "./back.js";
 
 export const CARD_NAME = "living-floorplan-card";
 // the card's name until 28.10.2026: dashboards made with it keep working
 export const OLD_CARD_NAME = "house-floorplan-card";
-export const VERSION = "1.0.9";
+export const VERSION = "1.0.10";
 // the address Home Assistant loaded the card from: its ?v= tells which copy a browser runs
 const LOADED_FROM = (() => { try { return new URL(import.meta.url); } catch (e) { return null; } })();
 export function versionLabel(url = LOADED_FROM) {
@@ -88,6 +89,7 @@ export const STRINGS = {
     s_sun: "Sun through the windows",
     s_trail: "Trail of movement",
     s_labels: "Room names",
+    s_summary: "The house in numbers", sumc_lights: "Lights", sumc_covers: "Covers", sumc_openings: "Openings", sumc_climate: "Inside", sum_lights: "Lights on", sum_covers: "Covers open", sum_openings: "Windows, doors open", sum_climate: "Temperatures", sum_open: "open", sum_closed: "closed", sum_of: "{n} of {m}", sum_rest: "The rest ({n})", sum_off: "Turn off", sum_on: "Turn on", sum_none_lights: "No light is on.", sum_none_covers: "All covers are closed.", sum_none_openings: "Everything is closed.",
     s_readings: "Temperatures", s_heating: "Heating rooms tinted",
     s_reset: "Defaults",
     s_layers: "Show on the plan",
@@ -188,6 +190,7 @@ export const STRINGS = {
     s_sun: "Słońce w oknach",
     s_trail: "Ślad ruchu",
     s_labels: "Nazwy pokoi",
+    s_summary: "Dom w liczbach", sumc_lights: "Świeci", sumc_covers: "Otw. rolety", sumc_openings: "Okna, drzwi", sumc_climate: "W domu", sum_lights: "Świeci", sum_covers: "Rolety otwarte", sum_openings: "Okna i drzwi otwarte", sum_climate: "Temperatury", sum_open: "otwarte", sum_closed: "zamknięte", sum_of: "{n} z {m}", sum_rest: "Pozostałe ({n})", sum_off: "Zgaś", sum_on: "Zapal", sum_none_lights: "Nic się nie świeci.", sum_none_covers: "Wszystkie rolety zamknięte.", sum_none_openings: "Wszystko zamknięte.",
     s_readings: "Temperatury", s_heating: "Grzejące pokoje na czerwono",
     s_reset: "Domyślne",
     s_layers: "Pokazuj na rzucie",
@@ -288,6 +291,7 @@ export const STRINGS = {
     s_sun: "Sonne durch die Fenster",
     s_trail: "Bewegungsspur",
     s_labels: "Raumnamen",
+    s_summary: "Das Haus in Zahlen", sumc_lights: "Licht an", sumc_covers: "Rollläden", sumc_openings: "Fenster/Tür", sumc_climate: "Drinnen", sum_lights: "Licht an", sum_covers: "Rollläden offen", sum_openings: "Fenster, Türen offen", sum_climate: "Temperaturen", sum_open: "offen", sum_closed: "geschlossen", sum_of: "{n} von {m}", sum_rest: "Die übrigen ({n})", sum_off: "Aus", sum_on: "An", sum_none_lights: "Kein Licht ist an.", sum_none_covers: "Alle Rollläden sind geschlossen.", sum_none_openings: "Alles ist geschlossen.",
     s_readings: "Temperaturen", s_heating: "Heizende Räume einfärben",
     s_reset: "Standard",
     s_layers: "Auf dem Plan zeigen",
@@ -581,6 +585,8 @@ export class LivingFloorplanCard extends HTMLElement {
       powerMin: Number.isFinite(Number(config.power_min)) ? Number(config.power_min) : 2,
       // a clock, a calendar, a reading, buttons - in free spots of the plan
       widgets: normalizeWidgets(config.widgets),
+      // lights on, covers open... of the whole house under the plan: true, or a list of kinds (off by default)
+      summary: normalizeSummary(config.summary),
       // energy meters the plan does not show: [sensor.x] or [{ entity, room }]
       energy: (Array.isArray(config.energy) ? config.energy : []).map((e) => (typeof e === "string" ? { entity: e } : e))
         .filter((e) => e && typeof e.entity === "string"),
@@ -590,11 +596,12 @@ export class LivingFloorplanCard extends HTMLElement {
     // layers: `hide: [idle_lights, sensors, devices, cameras, furniture]` in the config, each switchable in ⚙
     const hide = new Set(Array.isArray(config.hide) ? config.hide : []);
     this._defaults = { light: this._config.light, sun: !!this._config.sun, trail: this._config.trail, labels: this._config.labels, readings: true,
-      heating: this._config.roomHeating,
+      heating: this._config.roomHeating, summary: !!(this._config.summary && this._config.summary.length),
       idle_lights: !hide.has("idle_lights"), sensors: !hide.has("sensors"), devices: !hide.has("devices"),
       cameras: !hide.has("cameras"), furniture: !hide.has("furniture"),
       strength: 0.36, // a quarter of the ⚙ slider (owner, 26.10)
       theme: ["dark", "light"].includes(config.theme) ? config.theme : "auto" };
+    this._sumKinds = this._config.summary && this._config.summary.length ? this._config.summary : SUMMARY_KINDS;
     this._sunCfg = this._config.sun || { offset: 0 };
     this._prefs = this._loadPrefs();
     this._applyPrefs();
@@ -846,6 +853,39 @@ export class LivingFloorplanCard extends HTMLElement {
   #fc-room .clim svg polyline { fill: none; stroke: var(--fc-accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   #fc-room .pres { color: var(--fc-text2); }
   #fc-room .empty { color: var(--fc-text2); }
+  /* the house in numbers, over the bar; its list over the bottom of the plan, the plan above it showing where */
+  #fc-sum { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; padding: 8px 8px 0; border-top: 1px solid var(--fc-line); background: var(--fc-solid);
+    font: 13px var(--paper-font-body1_-_font-family, sans-serif); }
+  #fc-sum[hidden] { display: none; }
+  #fc-sum + #fc-bar { border-top: 0; }
+  #fc-sum:has(+ #fc-bar[hidden]) { padding-bottom: 8px; }
+  #fc-sum .fc-chip { padding: 4px 8px; }
+  #fc-sum .big { font-variant-numeric: tabular-nums; }
+  .traveling ~ #fc-sum { display: none; }
+  #fc-sum-list { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; max-height: 48%; overflow: auto; box-sizing: border-box; padding: 8px 10px 10px;
+    background: var(--fc-solid); color: var(--fc-text); border-top: 1px solid var(--fc-line); border-radius: 12px 12px 0 0;
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.3); font: 13px var(--paper-font-body1_-_font-family, sans-serif); overscroll-behavior: contain; touch-action: pan-y; }
+  #fc-sum-list[hidden] { display: none; }
+  #fc-sum-list .bar { display: flex; align-items: center; position: sticky; top: -8px; margin: -8px 0 0; padding: 8px 0 4px; background: var(--fc-solid); z-index: 1; }
+  #fc-sum-list .bar .t { flex: 1; font-size: 15px; font-weight: 600; }
+  #fc-sum-list .row { display: flex; align-items: center; gap: 6px; min-height: 40px; border-top: 1px solid var(--fc-line); }
+  #fc-sum-list .row .n { flex: 1; min-width: 0; text-align: left; border: 0; background: none; color: inherit; font: inherit; padding: 6px 0; cursor: pointer; overflow-wrap: anywhere; }
+  #fc-sum-list .row .n small { display: block; color: var(--fc-text2); font-size: 11px; }
+  #fc-sum-list .row .p { color: var(--fc-text2); font-variant-numeric: tabular-nums; }
+  #fc-sum-list .row.on .p { color: var(--fc-accent); }
+  #fc-sum-list .row button.fc { min-width: 36px; min-height: 32px; }
+  #fc-sum-list summary { padding: 10px 0; cursor: pointer; color: var(--fc-text2); }
+  #fc-sum-list .empty { padding: 6px 0; color: var(--fc-text2); }
+  /* what the open list is about stands out on the plan, the other devices step back */
+  .fc-focus svg [data-entity]:not(.fc-hit), .fc-focus svg .bulb-shared:not(.fc-hit), .fc-focus #fc-power, .fc-focus #room-climate:not(.fc-hit) { opacity: 0.18; }
+  .fc-focus #fc-power-total { display: none; }
+  /* the whole plan over the list */
+  .fc-focus #stage { bottom: var(--fc-sum-h, 0px); }
+  .fc-focus .fc-hit { filter: drop-shadow(0 0 3px var(--fc-accent)); }
+  /* a wide card: the list at the side, the plan next to it */
+  .sum-side #fc-sum-list { left: auto; top: 0; width: 330px; max-height: none; border-top: 0; border-left: 1px solid var(--fc-line); border-radius: 0; }
+  .sum-side.fc-focus #stage { bottom: 0; right: 330px; }
+  .sum-side.fc-focus #zoom, .sum-side.fc-focus #layers { margin-right: 330px; }
   /* widgets in the bar under the plan */
   #fc-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-top: 1px solid var(--fc-line); background: var(--fc-solid);
     font: 13px var(--paper-font-body1_-_font-family, sans-serif); }
@@ -904,7 +944,9 @@ export class LivingFloorplanCard extends HTMLElement {
     <div id="fc-power-total" hidden></div>
     <div id="dim" hidden></div>
     <div id="alerts"></div>
+    <div id="fc-sum-list" hidden><div class="bar"><span class="t"></span><button class="fc" id="fc-sum-x">✕</button></div><div class="body"></div></div>
   </div>
+  <div id="fc-sum" hidden></div>
   <div id="fc-bar" hidden></div>
   <div id="info">${translate(navigator.language, "loading")}</div>
 </ha-card>`;
@@ -1059,6 +1101,9 @@ export class LivingFloorplanCard extends HTMLElement {
     }
     // lamps left on in empty rooms: on every floor too
     if (this._config.forgotten) for (const f of this._floorsLowered) for (const src of Object.values(f.sources)) for (const id of [...src.lights, ...src.presence]) ae.add(id);
+    // ... and what the summary counts
+    this._sumItems = summaryItems(this._floorsLowered);
+    for (const list of Object.values(this._sumItems)) for (const i of list) for (const id of i.ids) ae.add(id);
     if (this._config.cold) ae.add(this._config.cold.outside);
     for (const r of this._config.alerts) ae.add(r.entity);
     this._alertEntities = ae;
@@ -1378,7 +1423,7 @@ export class LivingFloorplanCard extends HTMLElement {
       <div class="seg"><span>${t("s_light")}</span><button class="fc${this._pref("light") !== "glow" ? " sel" : ""}" data-light="realistic">${t("s_realistic")}</button><button class="fc${this._pref("light") === "glow" ? " sel" : ""}" data-light="glow">${t("s_glow")}</button></div>
       <div class="seg"><span>${t("s_theme")}</span>${["auto", "dark", "light"].map((v) => `<button class="fc${this._pref("theme") === v ? " sel" : ""}" data-theme="${v}">${t("th_" + v)}</button>`).join("")}</div>
       <label class="strength"><span>${t("s_strength")} <b data-pct>${Math.round(this._pref("strength") * 100)} %</b></span><input type="range" min="0.15" max="1" step="0.01" data-strength value="${this._pref("strength")}"></label>
-      ${check("sun")}${check("trail")}${check("labels")}${check("readings")}${check("heating")}
+      ${check("sun")}${check("trail")}${check("labels")}${check("readings")}${check("heating")}${check("summary")}
       <div class="sub">${t("s_layers")}</div>${LAYERS.map(check).join("")}
       <div class="foot"><span>${t("s_note")}</span><button class="fc" data-reset>${t("s_reset")}</button></div>`;
     const ed = panel.querySelector("[data-edit]");
@@ -1415,6 +1460,7 @@ export class LivingFloorplanCard extends HTMLElement {
     for (const k of LAYERS) wrap.classList.toggle("no-" + k.replace("_", "-"), !this._pref(k));
     wrap.style.setProperty("--fc-light-k", String(this._pref("strength")));
     this._renderSettings();
+    if (!this._pref("summary")) this._closeSummary();
     if (!svg) return;
     if (this._config.light !== "realistic") svg.querySelectorAll("#light-field").forEach((el) => el.remove());
     this._doorsKey = null;
@@ -1576,7 +1622,8 @@ export class LivingFloorplanCard extends HTMLElement {
     if (!this._config.height) {
       const top = Math.max(0, wrap.getBoundingClientRect().top + (window.scrollY || 0));
       const bar = this.shadowRoot.getElementById("fc-bar");
-      const barH = bar && !bar.hidden ? bar.offsetHeight : 0;
+      const sum = this.shadowRoot.getElementById("fc-sum");
+      const barH = (bar && !bar.hidden ? bar.offsetHeight : 0) + (sum && !sum.hidden ? sum.offsetHeight : 0);
       const room = Math.round((window.innerHeight || 800) - Math.min(top, (window.innerHeight || 800) * 0.4) - 8 - barH);
       h = Math.min(h, Math.max(240, room));
     }
@@ -1717,6 +1764,137 @@ export class LivingFloorplanCard extends HTMLElement {
     });
   }
 
+  // ---- the house in numbers -------------------------------------------------------
+
+  _drawSummary() {
+    const sr = this.shadowRoot, box = sr && sr.getElementById("fc-sum");
+    if (!box || !this._hass) return;
+    const st = this._hass.states, lang = this._lang(), items = this._sumItems || {};
+    const list = this._pref("summary") ? this._sumKinds.map((k) => [k, summaryValue(k, items[k] || [], st)]).filter((x) => x[1]) : [];
+    const was = box.hidden;
+    box.hidden = !list.length;
+    const key = list.map((x) => x[0]).join();
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.innerHTML = list.map(([k]) => `<button class="fc-chip" data-sum="${k}"><span class="sub"></span><span class="big"></span></button>`).join("");
+      box.querySelectorAll("[data-sum]").forEach((b) => { b.onclick = () => (this._sumOpen && this._sumOpen.kind === b.dataset.sum ? this._closeSummary() : this._openSummary(b.dataset.sum)); });
+    }
+    for (const [k, v] of list) {
+      const b = box.querySelector(`[data-sum="${k}"]`);
+      const big = k === "climate" ? v.value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "°" : translate(lang, "sum_of", { n: v.on, m: v.of });
+      b.querySelector(".sub").textContent = translate(lang, "sumc_" + k);
+      b.setAttribute("aria-label", translate(lang, "sum_" + k) + ": " + big);
+      b.querySelector(".big").textContent = big;
+      b.classList.toggle("on", !!this._sumOpen && this._sumOpen.kind === k);
+    }
+    if (this._sumOpen) this._renderSummaryList(false);
+    if (was !== box.hidden) this._layout();
+  }
+
+  _openSummary(kind) {
+    // the order is the moment's it was opened: a row does not jump away from under a finger when its light goes off
+    const st = this._hass.states, all = (this._sumItems[kind] || []).slice();
+    const temp = (i) => Number(st[i.ids[0]] && st[i.ids[0]].state);
+    if (kind === "climate") all.sort((a, b) => (Number(b.inside) - Number(a.inside)) || ((temp(b) || -99) - (temp(a) || -99)));
+    const first = kind === "climate" ? all : all.filter((i) => isActive(kind, i, st));
+    this._sumOpen = { kind, first, rest: all.filter((i) => !first.includes(i)) };
+    this._hideNote();
+    const box = this.shadowRoot.getElementById("fc-sum-list");
+    box.hidden = false;
+    box.scrollTop = 0;
+    this.shadowRoot.getElementById("fc-sum-x").onclick = () => this._closeSummary();
+    this._renderSummaryList(true);
+    const wrap = this.shadowRoot.getElementById("wrap");
+    wrap.classList.toggle("sum-side", wrap.clientWidth > 760);
+    wrap.style.setProperty("--fc-sum-h", box.offsetHeight + "px");
+    this._drawSummary();
+    (this._backSum ||= backCloses("lfpSummary", () => this._closeSummary())).opened();
+  }
+
+  _closeSummary() {
+    if (!this._sumOpen) return;
+    if (this._backSum) this._backSum.closed();
+    this._sumOpen = null;
+    const sr = this.shadowRoot;
+    const box = sr && sr.getElementById("fc-sum-list");
+    if (box) { box.hidden = true; box.querySelector(".body").innerHTML = ""; }
+    if (sr) sr.querySelectorAll("#fc-sum .fc-chip.on").forEach((b) => b.classList.remove("on"));
+    this._sumFocus();
+  }
+
+  // the list's devices stand out on the plan
+  _sumFocus() {
+    const wrap = this.shadowRoot && this.shadowRoot.getElementById("wrap"), svg = this._svg, o = this._sumOpen;
+    if (!wrap || !svg) return;
+    svg.querySelectorAll(".fc-hit").forEach((el) => el.classList.remove("fc-hit"));
+    wrap.classList.toggle("fc-focus", !!o);
+    if (!o) return;
+    const st = this._hass.states, mark = (el) => el && el.classList.add("fc-hit");
+    if (o.kind === "climate") { mark(svg.querySelector("#room-climate")); return; }
+    for (const i of [...o.first, ...o.rest]) if (isActive(o.kind, i, st)) for (const id of i.ids) {
+      svg.querySelectorAll(`[data-entity="${CSS.escape(id)}"]`).forEach((el) => {
+        // (a device inside another one: the outer one must not dim it)
+        for (let e = el; e && e !== svg; e = e.parentElement) if (e === el || e.hasAttribute("data-entity")) mark(e);
+        if (o.kind === "lights") mark(el.parentElement && [...el.parentElement.children].find((c) => c.classList.contains("bulb-shared")));
+      });
+    }
+  }
+
+  _sumName(i) {
+    if (i.name) return i.name;
+    const names = i.ids.map((id) => this._shortName(id));
+    if (names.length === 1) return names[0];
+    // two circuits: what their names share ("Lamp x1", "Lamp x3" -> "Lamp")
+    const w = names.map((n) => n.split(/\s+/));
+    let k = 0;
+    while (k < w[0].length && w.every((x) => k < x.length - 1 && x[k] === w[0][k])) k++;
+    return k ? w[0].slice(0, k).join(" ") : names.join(" / ");
+  }
+
+  // build = true: the rows; false: only their states
+  _renderSummaryList(build) {
+    const o = this._sumOpen, sr = this.shadowRoot;
+    if (!o || !this._hass) return;
+    const st = this._hass.states, lang = this._lang(), t = (k, v) => translate(lang, k, v);
+    const box = sr.getElementById("fc-sum-list"), body = box.querySelector(".body"), items = [...o.first, ...o.rest];
+    if (build) {
+      const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+      const floors = new Map(this._floorsList().map((f) => [f.id, f.name]));
+      box.querySelector(".t").textContent = t("sum_" + o.kind);
+      const row = (i, k) => {
+        const sub = [i.room, floors.size > 1 && (i.floor || null) !== (this._floor || null) ? floors.get(i.floor || null) : null].filter(Boolean).join(" · ");
+        const act = o.kind === "lights" ? `<button class="fc" data-tog></button>`
+          : o.kind === "covers" ? `<button class="fc" data-cmd="open_cover">▲</button><button class="fc" data-cmd="stop_cover">■</button><button class="fc" data-cmd="close_cover">▼</button>` : "";
+        return `<div class="row" data-i="${k}"><button class="n">${esc(this._sumName(i))}${sub ? `<small>${esc(sub)}</small>` : ""}</button><span class="p"></span>${act}</div>`;
+      };
+      body.innerHTML = (o.first.length ? o.first.map((i, k) => row(i, k)).join("") : `<div class="empty">${t("sum_none_" + o.kind)}</div>`) +
+        (o.rest.length ? `<details><summary>${t("sum_rest", { n: o.rest.length })}</summary>${o.rest.map((i, k) => row(i, o.first.length + k)).join("")}</details>` : "");
+      body.querySelectorAll(".row").forEach((r) => {
+        const i = items[Number(r.dataset.i)];
+        r.querySelector(".n").onclick = () => this._moreInfo(i.ids[0]);
+        const tog = r.querySelector("[data-tog]");
+        // a chandelier: off as a whole, on by its smaller circuit (as a tap on the plan)
+        if (tog) tog.onclick = () => { const on = isActive("lights", i, this._hass.states); this._hass.callService("homeassistant", on ? "turn_off" : "turn_on", { entity_id: on ? i.ids : i.ids[i.ids.length - 1] }); };
+        r.querySelectorAll("[data-cmd]").forEach((b) => { b.onclick = () => this._hass.callService("cover", b.dataset.cmd, { entity_id: i.ids[0] }); });
+      });
+    }
+    body.querySelectorAll(".row").forEach((r) => {
+      const i = items[Number(r.dataset.i)], s = st[i.ids[0]], on = o.kind !== "climate" && isActive(o.kind, i, st);
+      r.classList.toggle("on", on);
+      const pos = s && s.attributes && s.attributes.current_position;
+      const num = s && s.state !== "" && Number.isFinite(Number(s.state));
+      let txt = "";
+      if (o.kind === "climate") txt = num ? Number(s.state).toLocaleString(lang, { maximumFractionDigits: 1 }) + "°" : "—";
+      else if (!i.ids.some((id) => st[id] && !["unavailable", "unknown"].includes(st[id].state))) txt = "—";
+      else if (o.kind === "covers") txt = typeof pos === "number" ? pos + "%" : on ? t("sum_open") : t("sum_closed");
+      else if (o.kind === "openings") txt = on ? t("sum_open") : t("sum_closed");
+      r.querySelector(".p").textContent = txt;
+      const tog = r.querySelector("[data-tog]");
+      if (tog) tog.textContent = t(on ? "sum_off" : "sum_on");
+    });
+    this._sumFocus();
+  }
+
   _widgetAt(clientX, clientY) {
     if (!this._svg) return null;
     for (const g of this._svg.querySelectorAll("#fc-widgets [data-w]")) {
@@ -1811,7 +1989,7 @@ export class LivingFloorplanCard extends HTMLElement {
     const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } this._pressRing(null); };
     for (const t of ["pointerdown", "wheel", "keydown"]) wrap.addEventListener(t, () => this._touched(), { capture: true, passive: true });
     // the plan's gestures start on the plan only - not on a button, a checkbox or a slider of a panel over it (26.10)
-    const onPanel = (e) => !!(e.target.closest && e.target.closest("button, input, label, select, #layers, #settings, #layer-menu, #timeline, #legend, #alerts, #campop, #zoom, #floors, #fc-room, #fc-lasso-bar"));
+    const onPanel = (e) => !!(e.target.closest && e.target.closest("button, input, label, select, #layers, #settings, #layer-menu, #timeline, #legend, #alerts, #campop, #zoom, #floors, #fc-room, #fc-sum-list, #fc-lasso-bar"));
     wrap.addEventListener("pointerdown", (e) => {
       if (onPanel(e)) return;
       pts.set(e.pointerId, [e.clientX, e.clientY]);
@@ -2343,6 +2521,7 @@ export class LivingFloorplanCard extends HTMLElement {
   }
 
   _openRoom(roomId) {
+    this._closeSummary();
     this._roomOpen = { id: roomId, c: this._roomContents(roomId) };
     const box = this.shadowRoot.getElementById("fc-room");
     box.hidden = false;
@@ -2545,6 +2724,7 @@ export class LivingFloorplanCard extends HTMLElement {
     if (this._clockTimer) { clearInterval(this._clockTimer); this._clockTimer = null; }
     this._closePopup();
     this._closeRoom();
+    this._closeSummary();
     this._clearLasso();
     this._lassoArmed = false;
     this._stopPlay();
@@ -2575,6 +2755,7 @@ export class LivingFloorplanCard extends HTMLElement {
       if ((this._floor || null) !== startFloor) { this._floor = startFloor; this._buildFloor(); }
       if (this._map !== "live") { this._map = "live"; this._renderLayers(); this._enterMap(); }
       if (this._travel && !this._playTimer) this._exitTravel();
+      this._closeSummary();
       const menu = this.shadowRoot.getElementById("layer-menu");
       if (menu) menu.hidden = true;
       if (this._vb && this._fullVB && this._vb.join() !== this._homeView().join()) this._fit();
@@ -2621,6 +2802,7 @@ export class LivingFloorplanCard extends HTMLElement {
     this._checkDetections();
     if (this._config.widgets.length) this._drawWidgets();
     if (this._roomOpen) this._renderRoom(false);
+    this._drawSummary();
     this._drawSun();
     this._drawTrail();
     this._fetchTrail();
@@ -2990,7 +3172,7 @@ export class LivingFloorplanCard extends HTMLElement {
     const req = (this._travelReq = (this._travelReq || 0) + 1);
     const end = Date.now(), start = end - days * 864e5;
     const sr = this.shadowRoot;
-    sr.getElementById("wrap").classList.add("traveling");
+    this._closeSummary(); sr.getElementById("wrap").classList.add("traveling");
     sr.getElementById("timeline").hidden = false;
     sr.getElementById("tt-btn").classList.add("sel");
     this._renderRanges(days);

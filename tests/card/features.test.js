@@ -185,3 +185,29 @@ test("a Christmas tree: a light with its lights in it, sized in cm, colourful or
   assert.ok(!white.includes('style="--xt'));
   assert.equal((white.match(/class="xt-light"/g) || []).length, 21);
 });
+
+test("summary: a chandelier is one light, an entity counts once, the middle temperature of the rooms", async () => {
+  const { normalizeSummary, summaryItems, summaryValue, isActive } = await import("../../card/summary.js");
+  assert.deepEqual(normalizeSummary(true), ["lights", "covers", "openings", "climate"]);
+  assert.deepEqual(normalizeSummary(["covers", "lights", "x"]), ["lights", "covers"]);
+  assert.equal(normalizeSummary(undefined), null);
+  const roomAt = (x) => (x < 100 ? "a" : null);
+  const L = { rooms: [{ id: "a", name: "Kitchen" }],
+    lights: [{ type: "fixture", at: [1, 1], circuits: [{ entity: "light.x3" }, { entity: "light.x1" }] }, { entity: "light.b", bulbs: [[1, 1]] }, { entity: "light.b", bulbs: [[2, 2]] }, { entity: "", bulbs: [[1, 1]] },
+      { entity: "switch.eaves", kind: "icicles", rail: [[200, 0], [200, 9]] }],
+    windows: [{ id: "w", line: [[10, 0], [20, 0]], inward: [0, 1], contacts: ["binary_sensor.w", ""] }], covers: [{ entity: "cover.w", window: "w" }],
+    doors: [{ contact: "binary_sensor.d" }], locks: [{ entity: "lock.front" }],
+    climate: [{ temperature: "sensor.t1", at: [1, 1] }, { temperature: "sensor.t2", at: [1, 1] }, { temperature: "sensor.t3", at: [1, 1] }, { temperature: "sensor.out", at: [300, 1] }] };
+  const it = summaryItems([{ id: null, lowered: L, roomAt }, { id: "up", lowered: { lights: [{ entity: "light.b", bulbs: [[1, 1]] }] }, roomAt }]);
+  assert.deepEqual(it.lights.map((i) => i.ids), [["light.x3", "light.x1"], ["light.b"], ["switch.eaves"]]);
+  assert.equal(it.lights[0].room, "Kitchen"); assert.equal(it.lights[2].room, null);
+  const s = (state, attributes = {}) => ({ state, attributes });
+  const st = { "light.x1": s("on"), "light.x3": s("off"), "light.b": s("unavailable"), "cover.w": s("open", { current_position: 40 }), "binary_sensor.w": s("off"), "binary_sensor.d": s("on"), "lock.front": s("locked"),
+    "sensor.t1": s("22"), "sensor.t2": s("23"), "sensor.t3": s("5"), "sensor.out": s("-9") };
+  assert.deepEqual(summaryValue("lights", it.lights, st), { on: 1, of: 3 });
+  assert.deepEqual(summaryValue("covers", it.covers, st), { on: 1, of: 1 });
+  assert.deepEqual(summaryValue("openings", it.openings, st), { on: 1, of: 3 });
+  assert.equal(summaryValue("climate", it.climate, st).value, 22);
+  assert.equal(summaryValue("covers", [], st), null);
+  assert.equal(isActive("covers", it.covers[0], { "cover.w": s("closed") }), false);
+});
