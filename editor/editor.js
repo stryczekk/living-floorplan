@@ -1929,6 +1929,9 @@ function deviceAt(p) {
   let best = null, bd = r;
   for (const h of handles(S.model)) { const d = len(sub(p, h.p)); if (d <= bd) { best = h; bd = d; } }
   if (best) return best;
+  // anywhere on a Christmas tree
+  const tree = (S.model.lights || []).findIndex((l) => l.kind === "christmas_tree" && len(sub(p, l.bulbs[0])) <= (l.size || 120) / 2);
+  if (tree >= 0) return { list: "lights", i: tree, bulb: 0, p: anchor("lights", S.model.lights[tree]) };
   // anywhere on a device's outline (a TV, an A/C, an appliance): that device, not the room under it
   const list = S.model.devices || [];
   for (let i = list.length - 1; i >= 0; i--) {
@@ -2053,6 +2056,7 @@ function devResizable(sd) {
 function rotatable(sd) {
   if (!sd) return false;
   const x = sd.x;
+  if (x.kind === "christmas_tree") return false; // round
   if (sd.list === "lights") return x.type === "fixture" ? !!x.at
     : x.kind === "strip" ? !!x.beam : !!(x.bulbs && x.bulbs.length);
   if (sd.list === "cameras") return true;
@@ -2145,9 +2149,9 @@ function field(label, key, value, kind = "text", extra = "") {
   return `<div class="row"><span>${label}</span><input data-df="${key}" type="${kind}" value="${esc(value ?? "")}" ${extra}></div>`;
 }
 // a lamp's white for the card's light, for lamps whose entity has no colour of its own (relays, switches)
-function whiteField(x) {
+function whiteField(x, auto = t("white_auto")) {
   const opts = ["", "warm", "neutral", "cool"].map((v) =>
-    `<option value="${v}"${(x.color || "") === v ? " selected" : ""}>${t(v ? "white_" + v : "white_auto")}</option>`).join("");
+    `<option value="${v}"${(x.color || "") === v ? " selected" : ""}>${v ? t("white_" + v) : auto}</option>`).join("");
   return `<div class="row"><span>${t("light_color")}</span><select data-df="color">${opts}</select></div>`;
 }
 const setWhite = (y, v) => { if (v) y.color = v; else delete y.color; };
@@ -2296,6 +2300,7 @@ function rotTarget() {
   const sd = selDevice();
   if (!sd) return null;
   const x = sd.x, r = 30 * px;
+  if (x.kind === "christmas_tree") return null; // round
   if (sd.list === "lights") {
     if (x.type === "fixture" && x.at) return { c: x.at, get: () => x.at[2] || 0, set: (a) => { x.at = [x.at[0], x.at[1], a]; }, r: r * 2 };
     if (x.bulbs && x.bulbs[sd.bulb]) {
@@ -2529,6 +2534,14 @@ function devicePanel(box) {
         `${nbf(0, 3)}${field(t("watts"), "w1", x.circuits[0].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}` +
         `${field(t("circuit_small"), "e2", x.circuits[1].entity)}` +
         `${nbf(1, 1)}${field(t("watts"), "w2", x.circuits[1].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${whiteField(x)}${where()}`;
+    } else if (L === "lights" && x.kind === "christmas_tree") {
+      sets.color = setWhite;
+      sets.size = (y, v) => { y.size = Math.max(20, Math.min(1000, Number(v) || 120)); };
+      sets.watts = (y, v) => { if (v === "") delete y.watts; else y.watts = Number(v); };
+      form = `<h3>${t("d_christmas_tree")}</h3>${id()}${ent()}
+        ${field(t("tree_size"), "size", x.size ?? 120, "number", 'min="20" max="1000" step="5"')}
+        ${whiteField(x, t("tree_colourful"))}
+        ${field(t("watts"), "watts", x.watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${where()}`;
     } else if (L === "lights") {
       sets.kind = (y, v) => { y.kind = v; };
       sets.color = setWhite;

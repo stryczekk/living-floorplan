@@ -38,7 +38,7 @@ can *stop the light* (a glass wall) or let it through.
 
 | Group | Kinds |
 |---|---|
-| Lights | ceiling, wall, night light, spotlight, track rail (any shape, bulbs along it), LED strip, **two-circuit chandelier**, pendant, floor / table / garden lamp |
+| Lights | ceiling, wall, night light, spotlight, track rail (any shape, bulbs along it), LED strip, **two-circuit chandelier**, pendant, floor / table / garden lamp, **Christmas tree** |
 | Sensors | presence, motion (with its field of view), temperature & humidity, smoke, CO, leak, gas, air quality, illuminance, vibration, button |
 | Security | camera (field of view, a second stream, the person sensor), doorbell, lock, gate, alarm panel, keypad, siren, NVR |
 | Climate | A/C, thermostat, TRV, radiator, floor heating, recuperator, boiler, heat pump, water tank, fireplace, fan, purifier, (de)humidifier |
@@ -61,6 +61,10 @@ A **light is a circuit**: one entity, its bulbs where they are. Shift + click ad
 (spotlights, wall lights). `Power (W)` is used for energy and cost (the card's light map, Entity Insights).
 In the plan JSON a light may also carry `reach` (cm): how far its light goes on the card instead of its kind's default
 (e.g. icicle lights along the eaves that should light only a narrow band).
+A light may also carry `symbol: "dot"`: its bulbs drawn as small dots instead of the bulb icon (fairy lights, a Christmas
+tree), lit in the light's `color`.
+A **Christmas tree** is a light too: one entity (its smart plug or light), a diameter, its fairy lights colourful or in
+one white. They shine when the entity is on, a tap switches it; without an entity it is a decoration.
 *Light colour* (warm / neutral / cool white, JSON `color`) tints the card's light for lamps whose entity has no colour of
 its own (relays, plain switches), and the lamp's symbol when lit; a lamp reporting `rgb_color` or a colour temperature
 keeps its own (the symbol follows it too).

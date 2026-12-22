@@ -164,3 +164,24 @@ test("actions: an entity's own, then its domain's, then everyone's", async () =>
   me._isLock = (id) => id === "cover.door";
   assert.equal(pick("cover.door", "tap"), undefined);
 });
+
+test("a thin device gets a finger-wide hit box, a wide one stays as it is", async () => {
+  const { thickRect } = await import("../../card/card.js");
+  const strip = thickRect({ left: 50, top: 10, right: 50, bottom: 90, width: 0, height: 80 });
+  assert.equal(strip.left, 44); assert.equal(strip.right, 56); assert.equal(strip.height, 80);
+  const box = { left: 0, top: 0, right: 30, bottom: 30, width: 30, height: 30 };
+  assert.equal(thickRect(box), box);
+});
+
+test("a Christmas tree: a light with its lights in it, sized in cm, colourful or in one white", async () => {
+  const { generateSvg } = await import("../../generator/floorplan-model.js");
+  const plan = (l) => ({ version: 2, canvas: { cm_per_svg: 2, margin: [50, 50, 50, 50] }, wall_types: { exterior: { thickness: 40 } },
+    walls: [[0, 0, 400, 0], [400, 0, 400, 400], [400, 400, 0, 400], [0, 400, 0, 0]].map(([a, b, c, d], i) => ({ id: "w" + i, type: "exterior", a: [a, b], b: [c, d] })),
+    rooms: [], covers: [], lights: [l], devices: [], climate: [], cameras: [], locks: [] });
+  const svg = generateSvg(plan({ id: "tree", entity: "switch.tree", kind: "christmas_tree", bulbs: [[200, 200]], size: 100 }));
+  assert.match(svg, /class="light" data-kind="christmas_tree"/);
+  assert.equal((svg.match(/class="xt-light" style="--xt/g) || []).length, 21);
+  const white = generateSvg(plan({ id: "tree", entity: "switch.tree", kind: "christmas_tree", bulbs: [[200, 200]], color: "warm" }));
+  assert.ok(!white.includes('style="--xt'));
+  assert.equal((white.match(/class="xt-light"/g) || []).length, 21);
+});

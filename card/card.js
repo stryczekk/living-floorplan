@@ -33,7 +33,7 @@ import { backCloses } from "./back.js";
 export const CARD_NAME = "living-floorplan-card";
 // the card's name until 28.10.2026: dashboards made with it keep working
 export const OLD_CARD_NAME = "house-floorplan-card";
-export const VERSION = "1.0.7";
+export const VERSION = "1.0.8";
 // the address Home Assistant loaded the card from: its ?v= tells which copy a browser runs
 const LOADED_FROM = (() => { try { return new URL(import.meta.url); } catch (e) { return null; } })();
 export function versionLabel(url = LOADED_FROM) {
@@ -358,6 +358,8 @@ const TOGGLE_DOMAINS = new Set(["light", "switch", "fan", "input_boolean", "cove
 // what a tap on the plan switches: lights and covers only (safe, and undone at once); anything else opens its details,
 // a hold always does (a door strike set to `lock_action: hold` is the one exception: a hold opens it)
 const TAP_TOGGLE = new Set(["light", "cover"]);
+// ... and a switch drawn as a lamp on the plan (a plug with a Christmas tree, icicle lights): it is a lamp to the household
+const lampSwitch = (svg, id) => id.startsWith("switch.") && !!(svg && svg.querySelector(`#lights .light[data-entity="${CSS.escape(id)}"]`));
 // what a tap on a cover does (cover.toggle): stops a moving one, closes an open one, opens a closed one
 function coverTapWord(st) {
   if (st.state === "opening" || st.state === "closing") return "u_stopped";
@@ -469,6 +471,16 @@ export function coreRect(el) {
   }
   if (l === Infinity) return el.getBoundingClientRect();
   return { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t };
+}
+
+// A thin device (an LED strip along a window is 0 px wide on screen) gets a finger-wide box:
+// otherwise the window's blind around it takes every tap but a perfect one (curtain lights, 20.12).
+const MIN_HIT_PX = 12;
+export function thickRect(r) {
+  const gx = Math.max(0, (MIN_HIT_PX - r.width) / 2), gy = Math.max(0, (MIN_HIT_PX - r.height) / 2);
+  if (!gx && !gy) return r;
+  return { left: r.left - gx, top: r.top - gy, right: r.right + gx, bottom: r.bottom + gy,
+    width: r.width + 2 * gx, height: r.height + 2 * gy };
 }
 
 // `entities:` - Home Assistant actions of your own for a device on the plan, by entity:
@@ -670,7 +682,7 @@ export class LivingFloorplanCard extends HTMLElement {
   .no-readings #room-climate { display: none; }
   #settings .sub { color: var(--fc-text2); margin-top: 2px; }
   /* hidden layers: invisible but still there to tap (a lamp that is off can be switched on) */
-  .no-idle-lights .light:not(.on), .no-idle-lights .light:not(.on) ~ .bulb-shared { opacity: 0; }
+  .no-idle-lights .light:not(.on):not([data-kind="christmas_tree"]), .no-idle-lights .light:not(.on) ~ .bulb-shared { opacity: 0; }
   .no-sensors .presence, .no-sensors .motion { opacity: 0; }
   .no-devices .icon-device:not(.alarm), .no-devices .appliance, .no-devices .tv, .no-devices .ac { opacity: 0; }
   .no-cameras .camera { display: none; }
@@ -1904,8 +1916,9 @@ export class LivingFloorplanCard extends HTMLElement {
     let best = null;
     this._svg.querySelectorAll("[data-entity]").forEach((el) => {
       if (el.closest("#rooms")) return;
-      const r = coreRect(el);
+      let r = coreRect(el);
       if (!r.width && !r.height) return;
+      r = thickRect(r);
       const dx = Math.max(r.left - clientX, 0, clientX - r.right);
       const dy = Math.max(r.top - clientY, 0, clientY - r.bottom);
       const d = Math.hypot(dx, dy);
@@ -2045,7 +2058,7 @@ export class LivingFloorplanCard extends HTMLElement {
     if (own) tap = "…";
     else if (this._isLock(id)) tap = t("g_info");
     else if (this._fixtureOf(id)) { const [s, l] = this._fixtureOf(id); tap = [s, l].some((e) => this._hass.states[e] && this._hass.states[e].state === "on") ? t("g_off") : t("g_on"); }
-    else if (TAP_TOGGLE.has(domain) && !inRack) tap = domain === "cover" ? t({ u_opening: "g_open", u_closing: "g_close", u_stopped: "g_stop" }[coverTapWord(st)]) : st.state === "on" ? t("g_off") : t("g_on");
+    else if ((TAP_TOGGLE.has(domain) || lampSwitch(this._svg, id)) && !inRack) tap = domain === "cover" ? t({ u_opening: "g_open", u_closing: "g_close", u_stopped: "g_stop" }[coverTapWord(st)]) : st.state === "on" ? t("g_off") : t("g_on");
     return `${t("g_click")}: ${tap} · ${t("g_hold")}: ${holdWord}`;
   }
   _tipAt(x, y, overPanel) {
@@ -2168,7 +2181,7 @@ export class LivingFloorplanCard extends HTMLElement {
     }
     // equipment in a rack: its window only, a tap never switches it (a recorder's "recording" is a switch)
     const inRack = this._svg && this._svg.querySelector(`.rack-item[data-entity="${CSS.escape(id)}"]`);
-    if (TAP_TOGGLE.has(domain) && this._hass.states[id] && !inRack) {
+    if ((TAP_TOGGLE.has(domain) || lampSwitch(this._svg, id)) && this._hass.states[id] && !inRack) {
       // a quick second tap on the same device (a double tap) does not switch it back
       const now = Date.now();
       if (this._lastToggle && this._lastToggle.id === id && now - this._lastToggle.t < 400) return true;

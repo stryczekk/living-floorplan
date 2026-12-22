@@ -1382,7 +1382,7 @@ try:
     check("taken out: next to the rack, keeping its entity", len(D) == 2 and len(D[0]["items"]) == 1 and D[1]["kind"] == "router" and D[1]["entity"] == "device_tracker.router", D)
     # every new kind places and draws
     ev("floorplanEditor.load(floorplanEditor.emptyModel(), ''); 1")
-    allk = ["pendant", "floor_lamp", "table_lamp", "garden_lamp", "gas", "lux", "vibration", "button", "alarm_panel", "keypad", "siren", "nvr",
+    allk = ["pendant", "floor_lamp", "table_lamp", "garden_lamp", "christmas_tree", "gas", "lux", "vibration", "button", "alarm_panel", "keypad", "siren", "nvr",
             "radiator", "floor_heating", "heat_pump", "water_tank", "fireplace", "dehumidifier", "humidifier", "intercom", "rain", "pool_pump",
             "meter", "fuse_box", "inverter", "ups", "washdry", "wine_fridge", "mower", "amplifier", "set_top", "printer", "nas", "zigbee"]
     for i, k in enumerate(allk):

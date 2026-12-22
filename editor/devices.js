@@ -7,10 +7,11 @@
 import { wallThickness } from "../generator/model-v2.js";
 import { faceAt, inset, pointInPolygon } from "../generator/rooms.js";
 import { ICON_KINDS } from "../generator/icons.js";
+import { TREE_CM } from "../generator/christmas-tree.js";
 
 // palette: what the devices tool can place, in groups
 export const DEVICE_GROUPS = {
-  g_lights: ["ceiling", "wall", "night", "spot", "rail", "strip", "fixture", "pendant", "floor_lamp", "table_lamp", "garden_lamp"],
+  g_lights: ["ceiling", "wall", "night", "spot", "rail", "strip", "fixture", "pendant", "floor_lamp", "table_lamp", "garden_lamp", "christmas_tree"],
   g_sensors: ["presence", "motion", "climate", "smoke", "co", "leak", "gas", "air", "lux", "vibration", "button"],
   g_security: ["camera", "doorbell", "lock", "gate", "alarm_panel", "keypad", "siren", "nvr"],
   g_climate: ["ac", "thermostat", "trv", "radiator", "floor_heating", "recuperator", "boiler", "heat_pump", "water_tank", "fireplace",
@@ -43,7 +44,7 @@ export const SHADE_KINDS = ["pendant", "floor_lamp", "table_lamp", "garden_lamp"
 // placed with two clicks (start and end)
 export const TWO_POINT = ["rail", "strip", "arrow"];
 // light kinds
-export const LIGHT_KINDS = ["ceiling", "wall", "night", "spot", "rail", "strip", "pendant", "floor_lamp", "table_lamp", "garden_lamp"];
+export const LIGHT_KINDS = ["ceiling", "wall", "night", "spot", "rail", "strip", "pendant", "floor_lamp", "table_lamp", "garden_lamp", "christmas_tree"];
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -161,6 +162,12 @@ export function makeDevice(m, type, p, q = null, { free = false, flush = Infinit
     if (type === "wall" || type === "night") { const rot = wallRotation(m, p); if (rot !== null) l.bulbs = [[...p, rot]]; }
     // a spotlight: a narrow beam, turned away from the wall near it (or down the plan)
     if (type === "spot") { const rot = wallRotation(m, p, 120); l.bulbs = [[...p, rot === null ? 180 : rot]]; l.beam = 60; }
+    placeLight(m, l);
+    return { list: "lights", item: l };
+  }
+  if (type === "christmas_tree") {
+    // a tree with its fairy lights: one entity (a plug or a light), its diameter in cm
+    const l = { id: uniqueId(m, "christmas-tree"), entity: "", kind: type, bulbs: [p], size: TREE_CM };
     placeLight(m, l);
     return { list: "lights", item: l };
   }

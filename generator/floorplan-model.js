@@ -22,6 +22,7 @@ import { iconDefs, ALARM_KINDS, VALUE_KINDS } from "./icons.js";
 import { lowerV2, floorModel, floorIndex } from "./model-v2.js";
 import { notesLayer } from "./notes.js";
 import { gardenDefs, gardenLayer } from "./garden.js";
+import { christmasTree, TREE_CM } from "./christmas-tree.js";
 
 export const GENERATOR_VERSION = 1;
 
@@ -38,6 +39,7 @@ const GLOW = {
   floor_lamp: { r: 55, fill: "light-pool" },
   table_lamp: { r: 35, fill: "light-pool" },
   garden_lamp: { r: 45, fill: "light-pool" },
+  christmas_tree: { r: 60, fill: "light-pool" },
 };
 // lamps seen from above: a shade round the bulb (r, units), a garden lamp's post (a square)
 const SHADES = { pendant: 10, floor_lamp: 9, table_lamp: 7 };
@@ -377,7 +379,9 @@ function glowCircle(at, r, fill, cls = "glow") {
   return `<circle class="${cls}" cx="${n(at[0])}" cy="${n(at[1])}" r="${n(r)}" fill="url(#${fill})" stroke="none" opacity="0"/>`;
 }
 
-function bulbUse(b, kind, upright, cls = "bulb") {
+function bulbUse(b, kind, upright, cls = "bulb", symbol) {
+  // `symbol: "dot"` on a light: a small dot instead of the bulb icon (fairy lights, a Christmas tree)
+  if (symbol === "dot") return `<circle class="${cls} dot" cx="${n(b[0])}" cy="${n(b[1])}" r="2"/>`;
   const rot = b.length > 2 ? b[2] : upright;
   const scale = kind === "night" ? ` scale(${NIGHT_BULB_SCALE})` : "";
   return `<use class="${cls}" href="#bulb" transform="translate(${n(b[0])} ${n(b[1])}) rotate(${n(rot)})${scale}"/>`;
@@ -416,9 +420,13 @@ function light(l, clipOf, upright) {
     lines.push(`      <rect class="led" x="${n(x)}" y="${n(y)}" width="${n(sw)}" height="${n(sh)}" rx="0.3"/>`);
   }
   for (const b of bulbs) {
+    if (l.kind === "christmas_tree") {
+      lines.push("      " + christmasTree(b, (l.size || TREE_CM / 1.75) / 2, { colourful: !symbolWhite(l.color), upright }));
+      continue;
+    }
     if (SHADES[l.kind]) lines.push(`      <circle class="shade" cx="${n(b[0])}" cy="${n(b[1])}" r="${SHADES[l.kind]}" fill="none" stroke-width="0.7"${l.kind === "pendant" ? ' stroke-dasharray="1.6 1.1"' : ""}/>`);
     if (l.kind === "garden_lamp") lines.push(`      <rect class="shade" x="${n(b[0] - 7.5)}" y="${n(b[1] - 7.5)}" width="15" height="15" rx="2" fill="none" stroke-width="0.7"/>`);
-    lines.push("      " + bulbUse(b, l.kind, upright));
+    lines.push("      " + bulbUse(b, l.kind, upright, "bulb", l.symbol));
   }
   lines.push(`    </g>`);
   return lines.join("\n");

@@ -79,6 +79,7 @@ const I = {
   pendant: '<path d="M12 2 V7"/><circle cx="12" cy="14" r="7" stroke-dasharray="2 1.6"/><circle cx="12" cy="14" r="2.4"/>',
   floor_lamp: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/>',
   table_lamp: '<path d="M8 4 H16 L18.5 12 H5.5 Z"/><path d="M12 12 V19 M8 20 H16"/>',
+  christmas_tree: '<path d="M12 4 L16.5 10 H14.5 L18.5 15.5 H5.5 L9.5 10 H7.5 Z"/><path d="M12 15.5 V20 M9 20 H15"/><circle cx="12" cy="3" r="1" fill="currentColor"/><circle cx="11" cy="9" r="0.7" fill="currentColor"/><circle cx="13.6" cy="13" r="0.7" fill="currentColor"/>',
   garden_lamp: '<rect x="8" y="3" width="8" height="6" rx="1"/><path d="M12 9 V20 M8 21 H16"/><path d="M10 6 H14"/>',
   washdry: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="13" r="4.5"/><path d="M10 12 q1 -1 2 0 t2 0 M10 14.2 q1 -1 2 0 t2 0"/><path d="M7 6 H10"/>',
   wine_fridge: '<rect x="5" y="2" width="14" height="20" rx="2"/><rect x="7" y="4" width="10" height="16" rx="1"/><circle cx="10" cy="8" r="1.2"/><circle cx="14" cy="8" r="1.2"/><circle cx="10" cy="12" r="1.2"/><circle cx="14" cy="12" r="1.2"/>',

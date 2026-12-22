@@ -8,7 +8,7 @@ const EPS = 1e-4;
 
 // Light reach per fixture kind, in cm (converted with canvas.cm_per_svg).
 export const REACH_CM = { ceiling: 330, rail: 300, wall: 230, night: 90, strip: 200, main: 380, spot: 420,
-  pendant: 300, floor_lamp: 250, table_lamp: 150, garden_lamp: 250 };
+  pendant: 300, floor_lamp: 250, table_lamp: 150, garden_lamp: 250, christmas_tree: 200 };
 
 // Wall pieces (rectangles [x, y, w, h] or polygons), window lines and the
 // doorways of doors listed as closed -> segments [x1, y1, x2, y2].

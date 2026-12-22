@@ -27,6 +27,12 @@ export function style(N) {
     .light.on .glow-dim { opacity: 0.55; }
     .light.on .bulb { filter: url(#bulb-glow); }
     .light.on ~ .bulb-shared:not(.chandelier) { fill: var(--lc-set, #ffc300); stroke: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
+    /* a Christmas tree: its lights in their own colours (--xt), or the lamp's; the branches never change */
+    .xmas-tree { cursor: pointer; }
+    .xt-light { stroke: none; }
+    .xt-halo { opacity: 0; transition: opacity 0.4s ease; }
+    .light.on .xt-light { fill: var(--xt, var(--lc-live, var(--lc-set, #ffcf73))); }
+    .light.on .xt-halo { opacity: 0.35; }
     /* a chandelier: its arms light with either circuit, each bulb with its own circuit (the hub stays dark) */
     .chandelier .ch-arm { fill: none; stroke-width: 0.7; stroke-linecap: round; }
     .chandelier .ch-hub { stroke: none; }

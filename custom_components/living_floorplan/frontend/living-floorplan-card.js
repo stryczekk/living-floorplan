@@ -19,7 +19,7 @@ function floorId(floor) {
   return `fl-${floor.pattern}-${c.slice(1)}`;
 }
 function floorDefs(floors, k) {
-  const n5 = (v) => Number((v * k).toFixed(2)).toString();
+  const n6 = (v) => Number((v * k).toFixed(2)).toString();
   const out = /* @__PURE__ */ new Map();
   for (const f of floors) {
     const id = floorId(f);
@@ -32,35 +32,35 @@ function floorDefs(floors, k) {
       case "wood":
         w = 150;
         h = 40;
-        body = line2(`M0 0H${n5(150)}M0 ${n5(20)}H${n5(150)}M0 0V${n5(20)}M${n5(75)} ${n5(20)}V${n5(40)}`);
+        body = line2(`M0 0H${n6(150)}M0 ${n6(20)}H${n6(150)}M0 0V${n6(20)}M${n6(75)} ${n6(20)}V${n6(40)}`);
         break;
       case "herringbone":
         w = 40;
         h = 20;
-        body = line2(`M0 0L${n5(20)} ${n5(10)}L${n5(40)} 0M0 ${n5(10)}L${n5(20)} ${n5(20)}L${n5(40)} ${n5(10)}M${n5(20)} ${n5(10)}V${n5(20)}`);
+        body = line2(`M0 0L${n6(20)} ${n6(10)}L${n6(40)} 0M0 ${n6(10)}L${n6(20)} ${n6(20)}L${n6(40)} ${n6(10)}M${n6(20)} ${n6(10)}V${n6(20)}`);
         break;
       case "tiles":
         w = 60;
         h = 60;
-        body = line2(`M0 0H${n5(60)}M0 0V${n5(60)}`);
+        body = line2(`M0 0H${n6(60)}M0 0V${n6(60)}`);
         break;
       case "large_tiles":
         w = 120;
         h = 60;
-        body = line2(`M0 0H${n5(120)}M0 0V${n5(60)}`);
+        body = line2(`M0 0H${n6(120)}M0 0V${n6(60)}`);
         break;
       case "concrete":
         w = 50;
         h = 50;
-        body = [[7, 11], [31, 6], [44, 29], [18, 38], [36, 45], [9, 27]].map(([x, y]) => `<circle cx="${n5(x)}" cy="${n5(y)}" r="0.6" fill="${ln}"/>`).join("");
+        body = [[7, 11], [31, 6], [44, 29], [18, 38], [36, 45], [9, 27]].map(([x, y]) => `<circle cx="${n6(x)}" cy="${n6(y)}" r="0.6" fill="${ln}"/>`).join("");
         break;
       case "carpet":
         w = 4;
         h = 4;
-        body = `<circle cx="${n5(2)}" cy="${n5(2)}" r="0.45" fill="${ln}"/>`;
+        body = `<circle cx="${n6(2)}" cy="${n6(2)}" r="0.45" fill="${ln}"/>`;
         break;
     }
-    out.set(id, `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${n5(w)}" height="${n5(h)}"><rect width="${n5(w)}" height="${n5(h)}" fill="${bg}"/>${body}</pattern>`);
+    out.set(id, `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${n6(w)}" height="${n6(h)}"><rect width="${n6(w)}" height="${n6(h)}" fill="${bg}"/>${body}</pattern>`);
   }
   return [...out.values()].map((p2) => "    " + p2).join("\n");
 }
@@ -396,6 +396,12 @@ function style(N3) {
     .light.on .glow-dim { opacity: 0.55; }
     .light.on .bulb { filter: url(#bulb-glow); }
     .light.on ~ .bulb-shared:not(.chandelier) { fill: var(--lc-set, #ffc300); stroke: var(--lc-set, #ffc300); filter: url(#bulb-glow); }
+    /* a Christmas tree: its lights in their own colours (--xt), or the lamp's; the branches never change */
+    .xmas-tree { cursor: pointer; }
+    .xt-light { stroke: none; }
+    .xt-halo { opacity: 0; transition: opacity 0.4s ease; }
+    .light.on .xt-light { fill: var(--xt, var(--lc-live, var(--lc-set, #ffcf73))); }
+    .light.on .xt-halo { opacity: 0.35; }
     /* a chandelier: its arms light with either circuit, each bulb with its own circuit (the hub stays dark) */
     .chandelier .ch-arm { fill: none; stroke-width: 0.7; stroke-linecap: round; }
     .chandelier .ch-hub { stroke: none; }
@@ -759,9 +765,9 @@ var NAMES = {
   attrTintKind: "data-tint-kind"
 };
 function resolveNames(overrides) {
-  const n5 = { ...NAMES, ...overrides || {} };
+  const n6 = { ...NAMES, ...overrides || {} };
   for (const k of Object.keys(overrides || {})) if (!(k in NAMES)) throw new Error("unknown name key: " + k);
-  return n5;
+  return n6;
 }
 
 // generator/icons.js
@@ -829,6 +835,40 @@ function iconDefs(kinds) {
   return [...new Set(kinds)].filter((k) => G[k]).map((k) => `    <g id="icon-${k}">${G[k]}</g>`).join("\n");
 }
 
+// generator/christmas-tree.js
+var n2 = (v) => String(Math.round(v * 100) / 100);
+var TREE_CM = 120;
+var TIERS = [
+  [1, 12, 0, 0.8, "#21382a", "#2a4632"],
+  [0.8, 11, 14, 0.77, "#2f4f36", "#3b5f42"],
+  [0.62, 10, 4, 0.76, "#2a4632", "#3b5f42"],
+  [0.45, 9, 20, 0.72, "#3b5f42", "#2f4f36"],
+  [0.28, 7, 8, 0.64, "#2f4f36", "#3b5f42"]
+];
+var RINGS = [[0.37, 5, 20], [0.66, 7, 0], [0.82, 9, 12]];
+var TREE_COLOURS = ["#ff3b30", "#2f80ff", "#ffcc00", "#34c759"];
+function star(r, tips, turn, inner) {
+  const p2 = [];
+  for (let i = 0; i < tips * 2; i++) {
+    const a = (turn - 90 + i * 180 / tips) * Math.PI / 180, q = i % 2 ? r * inner : r;
+    p2.push(n2(Math.cos(a) * q) + "," + n2(Math.sin(a) * q));
+  }
+  return p2.join(" ");
+}
+function christmasTree(at, r, { colourful = true, upright = 0 } = {}) {
+  const w = n2(Math.max(0.3, Math.min(0.8, r * 0.016)));
+  const tiers = TIERS.map(([k, tips, turn, inner, fill, line2]) => `<polygon points="${star(r * k, tips, turn, inner)}" fill="${fill}" stroke="${line2}" stroke-width="${w}"/>`).join("");
+  const dot2 = Math.max(1, Math.min(4.5, r * 0.055));
+  let i = 0, lights = "";
+  for (const [k, count, turn] of RINGS) for (let j = 0; j < count; j++, i++) {
+    const a = (turn + 360 * j / count) * Math.PI / 180;
+    const xy = `cx="${n2(Math.cos(a) * r * k)}" cy="${n2(Math.sin(a) * r * k)}"`;
+    const c = colourful ? ` style="--xt: ${TREE_COLOURS[i % TREE_COLOURS.length]}"` : "";
+    lights += `<g class="xt-light"${c}><circle class="xt-halo" ${xy} r="${n2(dot2 * 2.4)}"/><circle class="xt-dot" ${xy} r="${n2(dot2)}"/></g>`;
+  }
+  return `<g class="xmas-tree" transform="translate(${n2(at[0])} ${n2(at[1])})">${tiers}${lights}<polygon class="xt-star" transform="rotate(${n2(upright)})" points="${star(Math.max(2.5, r * 0.15), 5, 0, 0.45)}" fill="#ffc300" stroke="#ffab40" stroke-width="${w}"/></g>`;
+}
+
 // generator/garden.js
 var GARDEN_AREAS = ["lawn", "terrace", "driveway", "path", "flowerbed", "pool", "gravel", "plot"];
 var GARDEN_LINES = ["fence", "hedge"];
@@ -846,9 +886,9 @@ var FILL = {
   pool: "#1d4a6b",
   gravel: "url(#gd-gravel)"
 };
-var n2 = (v) => Number(Number(v).toFixed(2)).toString();
+var n3 = (v) => Number(Number(v).toFixed(2)).toString();
 var esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-var pts = (p2) => p2.map((q) => `${n2(q[0])},${n2(q[1])}`).join(" ");
+var pts = (p2) => p2.map((q) => `${n3(q[0])},${n3(q[1])}`).join(" ");
 function gardenPoints(items) {
   const out = [];
   for (const g of items || []) {
@@ -864,7 +904,7 @@ function gardenPoints(items) {
 function gardenDefs(items, k) {
   if (!items || !items.length) return "";
   const used = new Set(items.map((g) => g.kind));
-  const s = (v) => n2(v * k);
+  const s = (v) => n3(v * k);
   const P = (id, w, h, body) => `    <pattern id="gd-${id}" patternUnits="userSpaceOnUse" width="${s(w)}" height="${s(h)}">${body}</pattern>`;
   const out = [];
   if (used.has("lawn")) out.push(P("lawn", 40, 40, `<rect width="${s(40)}" height="${s(40)}" fill="#1f3326"/>` + [[6, 9, 1], [22, 4, -1], [33, 18, 1], [14, 27, -1], [29, 34, 1], [3, 36, -1], [17, 13, 1], [37, 7, -1], [10, 19, -1], [25, 24, 1], [35, 29, -1], [20, 38, 1]].map(([x, y, d], i) => `<path d="M${s(x)} ${s(y)} l${s(d)} ${s(-4)}" stroke="${i % 2 ? "#264030" : "#2b4634"}" stroke-width="${s(1)}" stroke-linecap="round"/>`).join("")));
@@ -886,23 +926,23 @@ function gardenLayer(items, k) {
       if (g.kind === "plot") {
         L.push(`    <polygon id="${id}" class="gd-plot" points="${pts(g.points)}" fill="none" stroke="#5a6b86" stroke-width="1.4" stroke-dasharray="10 4 2 4"/>`);
       } else if (g.kind === "pool") {
-        L.push(`    <polygon id="${id}" class="gd-pool" points="${pts(g.points)}" fill="#1d4a6b" stroke="#6f8fb0" stroke-width="${n2(Math.max(1, 15 * k))}" stroke-linejoin="round"/>`);
+        L.push(`    <polygon id="${id}" class="gd-pool" points="${pts(g.points)}" fill="#1d4a6b" stroke="#6f8fb0" stroke-width="${n3(Math.max(1, 15 * k))}" stroke-linejoin="round"/>`);
       } else {
         L.push(`    <polygon id="${id}" class="gd-${g.kind}" points="${pts(g.points)}" fill="${FILL[g.kind] || "#22302a"}" stroke="none"/>`);
       }
     } else if (g.line && g.line.length >= 2) {
       if (g.kind === "hedge") {
-        L.push(`    <polyline id="${id}" class="gd-hedge" points="${pts(g.line)}" fill="none" stroke="#284531" stroke-width="${n2((g.width || HEDGE_W) * k)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        L.push(`    <polyline id="${id}" class="gd-hedge" points="${pts(g.line)}" fill="none" stroke="#284531" stroke-width="${n3((g.width || HEDGE_W) * k)}" stroke-linecap="round" stroke-linejoin="round"/>`);
       } else {
-        L.push(`    <g id="${id}" class="gd-fence"><polyline points="${pts(g.line)}" fill="none" stroke="#6b7f9c" stroke-width="1.2" stroke-dasharray="7 2"/>` + g.line.map((p2) => `<rect x="${n2(p2[0] - 2)}" y="${n2(p2[1] - 2)}" width="4" height="4" fill="#6b7f9c"/>`).join("") + `</g>`);
+        L.push(`    <g id="${id}" class="gd-fence"><polyline points="${pts(g.line)}" fill="none" stroke="#6b7f9c" stroke-width="1.2" stroke-dasharray="7 2"/>` + g.line.map((p2) => `<rect x="${n3(p2[0] - 2)}" y="${n3(p2[1] - 2)}" width="4" height="4" fill="#6b7f9c"/>`).join("") + `</g>`);
       }
     } else if (g.at) {
       const r = (g.r || PLANT_R[g.kind] || 60) * k;
       const [x, y] = g.at;
       if (g.kind === "tree") {
-        L.push(`    <g id="${id}" class="gd-tree"><circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}" fill="url(#gd-crown)" stroke="#3b5f42" stroke-width="1"/><circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(r * 0.55)}" fill="none" stroke="#2a4632" stroke-width="0.8" stroke-dasharray="3 3"/><circle cx="${n2(x)}" cy="${n2(y)}" r="${n2(Math.max(1.5, r * 0.08))}" fill="#3a3027"/></g>`);
+        L.push(`    <g id="${id}" class="gd-tree"><circle cx="${n3(x)}" cy="${n3(y)}" r="${n3(r)}" fill="url(#gd-crown)" stroke="#3b5f42" stroke-width="1"/><circle cx="${n3(x)}" cy="${n3(y)}" r="${n3(r * 0.55)}" fill="none" stroke="#2a4632" stroke-width="0.8" stroke-dasharray="3 3"/><circle cx="${n3(x)}" cy="${n3(y)}" r="${n3(Math.max(1.5, r * 0.08))}" fill="#3a3027"/></g>`);
       } else {
-        L.push(`    <circle id="${id}" class="gd-bush" cx="${n2(x)}" cy="${n2(y)}" r="${n2(r)}" fill="url(#gd-crown)" stroke="#3b5f42" stroke-width="0.8"/>`);
+        L.push(`    <circle id="${id}" class="gd-bush" cx="${n3(x)}" cy="${n3(y)}" r="${n3(r)}" fill="url(#gd-crown)" stroke="#3b5f42" stroke-width="0.8"/>`);
       }
     }
   }
@@ -970,11 +1010,11 @@ function reach(segs) {
       let node = null, nd = Infinity;
       for (const o of out) {
         if (o === s || !o.h) continue;
-        for (const n5 of [o.a, o.b]) {
-          const dd = Math.hypot(...sub(n5, p2));
+        for (const n6 of [o.a, o.b]) {
+          const dd = Math.hypot(...sub(n6, p2));
           if (dd > EPS && dd <= o.h * Math.SQRT2 + SHORT && dd < nd) {
             nd = dd;
-            node = n5;
+            node = n6;
           }
         }
       }
@@ -1035,8 +1075,8 @@ function faces(model, { withDividers = true } = {}) {
   let pruned = true;
   while (pruned) {
     pruned = false;
-    for (const n5 of nodes.values()) {
-      const live = n5.out.filter((e) => !e.dead);
+    for (const n6 of nodes.values()) {
+      const live = n6.out.filter((e) => !e.dead);
       if (live.length === 1) {
         live[0].dead = live[0].twin.dead = true;
         pruned = true;
@@ -1044,7 +1084,7 @@ function faces(model, { withDividers = true } = {}) {
     }
   }
   const ang = (e) => Math.atan2(e.to.p[1] - e.from.p[1], e.to.p[0] - e.from.p[0]);
-  for (const n5 of nodes.values()) n5.out = n5.out.filter((e) => !e.dead).sort((x, y) => ang(x) - ang(y));
+  for (const n6 of nodes.values()) n6.out = n6.out.filter((e) => !e.dead).sort((x, y) => ang(x) - ang(y));
   const used = /* @__PURE__ */ new Set();
   const out = [];
   for (const e0 of edges) {
@@ -1083,14 +1123,14 @@ function faceAt(model, p2, opts) {
 }
 function inset(face) {
   const E = face.edges;
-  const n5 = E.length;
+  const n6 = E.length;
   const lines = E.map((e) => {
     const d = sub(e.b, e.a), L = Math.hypot(...d), u = mul(d, 1 / L), nrm = [-u[1], u[0]];
     return { p: add(e.a, mul(nrm, e.h)), u, h: e.h, end: add(e.b, mul(nrm, e.h)) };
   });
   const pts3 = [];
-  for (let i = 0; i < n5; i++) {
-    const A = lines[i], B = lines[(i + 1) % n5];
+  for (let i = 0; i < n6; i++) {
+    const A = lines[i], B = lines[(i + 1) % n6];
     const c = cross(A.u, B.u);
     if (Math.abs(c) < 1e-9) {
       if (Math.abs(A.h - B.h) > 1e-9) pts3.push(A.end, B.p);
@@ -1198,7 +1238,7 @@ function endInside(model, w, end, P, d, h, base, L) {
   return end === "a" ? { left: toU(best.sp), right: toU(best.sm) } : { left: toU(best.sm), right: toU(best.sp) };
 }
 function wallPolygons(model, w) {
-  const u = unit(sub2(w.b, w.a)), n5 = [-u[1], u[0]];
+  const u = unit(sub2(w.b, w.a)), n6 = [-u[1], u[0]];
   const h = wallThickness(model, w) / 2;
   const A = wallEnds(model, w, "a"), B = wallEnds(model, w, "b");
   const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
@@ -1211,17 +1251,17 @@ function wallPolygons(model, w) {
   }
   const last = cuts[cuts.length - 1];
   if (!(last && last[2] === "to" && last[1] >= L - 2 * h - 0.5)) ranges.push([[cur[0], B.left], [cur[1], B.right]]);
-  const Lp = (s) => add2(add2(w.a, mul2(u, s)), mul2(n5, h));
-  const Rp = (s) => add2(add2(w.a, mul2(u, s)), mul2(n5, -h));
+  const Lp = (s) => add2(add2(w.a, mul2(u, s)), mul2(n6, h));
+  const Rp = (s) => add2(add2(w.a, mul2(u, s)), mul2(n6, -h));
   return ranges.filter(([l, r]) => l[1] - l[0] > 1e-6 || r[1] - r[0] > 1e-6).map(([l, r]) => [Lp(l[0]), Lp(l[1]), Rp(r[1]), Rp(r[0])]);
 }
 var BEAM_REACH = 5e3;
 function beamWedge(c, rot, angle, R = BEAM_REACH) {
   if (!(angle > 0 && angle < 360)) return [];
-  const mid = (rot ?? 0) - 90, n5 = Math.max(2, Math.ceil(angle / 5));
+  const mid = (rot ?? 0) - 90, n6 = Math.max(2, Math.ceil(angle / 5));
   const pts3 = [c];
-  for (let i = 0; i <= n5; i++) {
-    const a = (mid - angle / 2 + angle * i / n5) * Math.PI / 180;
+  for (let i = 0; i <= n6; i++) {
+    const a = (mid - angle / 2 + angle * i / n6) * Math.PI / 180;
     pts3.push([c[0] + R * Math.cos(a), c[1] + R * Math.sin(a)]);
   }
   return pts3;
@@ -1437,6 +1477,7 @@ function lowerV2(m) {
     rail: l.rail && l.rail.map(P),
     strip: l.strip && l.strip.map((v) => v * k),
     glow_r: S(l.glow_r),
+    size: l.kind === "christmas_tree" ? S(l.size || TREE_CM) : l.size,
     glows: beamGlows(l)
   });
   const sensorView = (d) => {
@@ -1449,10 +1490,10 @@ function lowerV2(m) {
       for (const o of w.openings || []) if (o.type !== "passage") edges.push([on(o.from), on(o.to)]);
     }
     const fov = Math.min(360, d.fov ?? 100), dir = d.direction ?? 90, full = fov >= 359.5;
-    const n5 = Math.max(24, Math.ceil(fov / 2)), pts3 = [];
-    for (let i = 0; i <= n5; i++) {
-      if (full && i === n5) break;
-      const a = (dir - fov / 2 + fov * i / n5) * Math.PI / 180, u = [Math.cos(a), Math.sin(a)];
+    const n6 = Math.max(24, Math.ceil(fov / 2)), pts3 = [];
+    for (let i = 0; i <= n6; i++) {
+      if (full && i === n6) break;
+      const a = (dir - fov / 2 + fov * i / n6) * Math.PI / 180, u = [Math.cos(a), Math.sin(a)];
       let t = d.range;
       for (const [p2, q] of edges) {
         const e = sub2(q, p2), c = u[0] * e[1] - u[1] * e[0];
@@ -1517,7 +1558,7 @@ var MARKER_ICONS = {
   info: "\u2139\uFE0F"
 };
 var DEFAULT_COLOR2 = "#c3cfdf";
-var n3 = (v) => Number(Number(v).toFixed(2)).toString();
+var n4 = (v) => Number(Number(v).toFixed(2)).toString();
 var esc2 = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var hexOk2 = (c) => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c);
 function notesLayer(notes, upright = 0, k = 1) {
@@ -1530,16 +1571,16 @@ function notesLayer(notes, upright = 0, k = 1) {
       const size = x.size || 24 * k;
       const rot = upright + (Number(x.rot) || 0);
       const lines = String(x.text).split("\n");
-      const spans = lines.map((t, i) => `<tspan x="${n3(px)}" dy="${n3(i ? size * 1.15 : -((lines.length - 1) * size * 1.15) / 2)}">${esc2(t)}</tspan>`).join("");
-      L.push(`    <text id="${esc2(x.id)}" class="note-text" x="${n3(px)}" y="${n3(py)}" font-size="${n3(size)}" fill="${color}"${x.bold ? ' font-weight="600"' : ""} transform="rotate(${n3(rot)} ${n3(px)} ${n3(py)})">${spans}</text>`);
+      const spans = lines.map((t, i) => `<tspan x="${n4(px)}" dy="${n4(i ? size * 1.15 : -((lines.length - 1) * size * 1.15) / 2)}">${esc2(t)}</tspan>`).join("");
+      L.push(`    <text id="${esc2(x.id)}" class="note-text" x="${n4(px)}" y="${n4(py)}" font-size="${n4(size)}" fill="${color}"${x.bold ? ' font-weight="600"' : ""} transform="rotate(${n4(rot)} ${n4(px)} ${n4(py)})">${spans}</text>`);
     } else if (x.type === "marker" && x.at) {
       const [px, py] = x.at;
       const r = 9;
       const glyph = MARKER_ICONS[x.icon] || x.icon || MARKER_ICONS.pin;
       L.push(`    <g id="${esc2(x.id)}" class="note-marker"${x.note ? ` data-note="${esc2(x.note)}"` : ""}${x.text ? ` data-title="${esc2(x.text)}"` : ""}${x.entity ? ` data-entity="${esc2(x.entity)}"` : ""} pointer-events="all">`);
-      L.push(`      <circle class="note-pin" cx="${n3(px)}" cy="${n3(py)}" r="${n3(r)}" fill="#243040" stroke="${color}" stroke-width="1"/>`);
-      L.push(`      <text class="note-glyph" x="${n3(px)}" y="${n3(py + 0.5)}" font-size="10" transform="rotate(${n3(upright)} ${n3(px)} ${n3(py)})">${esc2(glyph)}</text>`);
-      if (x.text) L.push(`      <text class="note-caption" x="${n3(px)}" y="${n3(py + r + 7)}" font-size="9" fill="${color}" transform="rotate(${n3(upright)} ${n3(px)} ${n3(py)})">${esc2(x.text)}</text>`);
+      L.push(`      <circle class="note-pin" cx="${n4(px)}" cy="${n4(py)}" r="${n4(r)}" fill="#243040" stroke="${color}" stroke-width="1"/>`);
+      L.push(`      <text class="note-glyph" x="${n4(px)}" y="${n4(py + 0.5)}" font-size="10" transform="rotate(${n4(upright)} ${n4(px)} ${n4(py)})">${esc2(glyph)}</text>`);
+      if (x.text) L.push(`      <text class="note-caption" x="${n4(px)}" y="${n4(py + r + 7)}" font-size="9" fill="${color}" transform="rotate(${n4(upright)} ${n4(px)} ${n4(py)})">${esc2(x.text)}</text>`);
       L.push(`    </g>`);
     } else if (x.type === "arrow" && x.from && x.to) {
       const [a, b] = [x.from, x.to];
@@ -1549,8 +1590,8 @@ function notesLayer(notes, upright = 0, k = 1) {
       const ux = (b[0] - a[0]) / len3, uy = (b[1] - a[1]) / len3, h = Math.min(8 + w * 2, len3 / 2);
       const head2 = [[b[0] - ux * h - uy * h * 0.5, b[1] - uy * h + ux * h * 0.5], [b[0] - ux * h + uy * h * 0.5, b[1] - uy * h - ux * h * 0.5]];
       L.push(`    <g id="${esc2(x.id)}" class="note-arrow" stroke="${color}" fill="${color}">`);
-      L.push(`      <line x1="${n3(a[0])}" y1="${n3(a[1])}" x2="${n3(b[0] - ux * h * 0.8)}" y2="${n3(b[1] - uy * h * 0.8)}" stroke-width="${n3(w)}" stroke-linecap="round"/>`);
-      L.push(`      <path d="M${n3(b[0])} ${n3(b[1])} L${n3(head2[0][0])} ${n3(head2[0][1])} L${n3(head2[1][0])} ${n3(head2[1][1])} Z" stroke="none"/>`);
+      L.push(`      <line x1="${n4(a[0])}" y1="${n4(a[1])}" x2="${n4(b[0] - ux * h * 0.8)}" y2="${n4(b[1] - uy * h * 0.8)}" stroke-width="${n4(w)}" stroke-linecap="round"/>`);
+      L.push(`      <path d="M${n4(b[0])} ${n4(b[1])} L${n4(head2[0][0])} ${n4(head2[0][1])} L${n4(head2[1][0])} ${n4(head2[1][1])} Z" stroke="none"/>`);
       L.push(`    </g>`);
     }
   }
@@ -1571,7 +1612,8 @@ var GLOW = {
   pendant: { r: 75, fill: "light-pool" },
   floor_lamp: { r: 55, fill: "light-pool" },
   table_lamp: { r: 35, fill: "light-pool" },
-  garden_lamp: { r: 45, fill: "light-pool" }
+  garden_lamp: { r: 45, fill: "light-pool" },
+  christmas_tree: { r: 60, fill: "light-pool" }
 };
 var SHADES = { pendant: 10, floor_lamp: 9, table_lamp: 7 };
 var NIGHT_BULB_SCALE = 0.65;
@@ -1581,17 +1623,17 @@ var COVER_SLAT = 12;
 var CAMERA_HIT_R = 22;
 var INWARD = { north: [0, 1], south: [0, -1], west: [1, 0], east: [-1, 0] };
 var N;
-function n4(v) {
+function n5(v) {
   const r = Number(v.toFixed(2));
   return String(Object.is(r, -0) ? 0 : r);
 }
-var p = (pt) => n4(pt[0]) + "," + n4(pt[1]);
+var p = (pt) => n5(pt[0]) + "," + n5(pt[1]);
 var pts2 = (list) => list.map(p).join(" ");
 var esc3 = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 var watts = (w) => w !== null && w !== void 0 && w !== "" && Number.isFinite(Number(w)) && Number(w) >= 0 ? String(Number(w)) : void 0;
 var attrs = (o) => Object.entries(o).filter(([, v]) => v !== void 0 && v !== null && v !== false).map(([k, v]) => ` ${k}="${esc3(v)}"`).join("");
-var rectPath = ([x, y, w, h]) => `M${n4(x)} ${n4(y)} h${n4(w)} v${n4(h)} h${n4(-w)} z`;
-var piecePath = (r) => Array.isArray(r[0]) ? "M" + r.map((q) => n4(q[0]) + " " + n4(q[1])).join(" L") + " z" : rectPath(r);
+var rectPath = ([x, y, w, h]) => `M${n5(x)} ${n5(y)} h${n5(w)} v${n5(h)} h${n5(-w)} z`;
+var piecePath = (r) => Array.isArray(r[0]) ? "M" + r.map((q) => n5(q[0]) + " " + n5(q[1])).join(" L") + " z" : rectPath(r);
 function generateSvg(model, { furniture = "", names = null, floor = null } = {}) {
   N = resolveNames(names);
   let floorsAttr = "";
@@ -1622,12 +1664,12 @@ function generateSvg(model, { furniture = "", names = null, floor = null } = {})
   const out = [];
   const w = (s) => out.push(s);
   w(`<svg xmlns="http://www.w3.org/2000/svg"
-     viewBox="${c.viewBox.map(n4).join(" ")}" width="${n4(c.viewBox[2])}" height="${n4(c.viewBox[3])}"
-     role="img" ${N.attrContract}="${c.contract}" data-generator="${GENERATOR_VERSION}"${floorsAttr}${c.start ? ` data-start="${c.start.map(n4).join(" ")}"` : ""}>`);
+     viewBox="${c.viewBox.map(n5).join(" ")}" width="${n5(c.viewBox[2])}" height="${n5(c.viewBox[3])}"
+     role="img" ${N.attrContract}="${c.contract}" data-generator="${GENERATOR_VERSION}"${floorsAttr}${c.start ? ` data-start="${c.start.map(n5).join(" ")}"` : ""}>`);
   w(`  <!-- GENERATED from the house model by generator/floorplan-model.js - do not edit by hand -->`);
   if (c.description) w(`  <desc id="desc">${esc3(c.description)}</desc>`);
-  w(`  <g id="${N.rotation}" transform="rotate(${n4(c.rotate)})">`);
-  w(`  <rect id="sheet" x="${n4(c.sheet[0])}" y="${n4(c.sheet[1])}" width="${n4(c.sheet[2])}" height="${n4(c.sheet[3])}" fill="#1b2433"/>`);
+  w(`  <g id="${N.rotation}" transform="rotate(${n5(c.rotate)})">`);
+  w(`  <rect id="sheet" x="${n5(c.sheet[0])}" y="${n5(c.sheet[1])}" width="${n5(c.sheet[2])}" height="${n5(c.sheet[3])}" fill="#1b2433"/>`);
   const kcm = 1 / (model.canvas && model.canvas.cm_per_svg || 1);
   const garden = gardenLayer(model.garden, kcm);
   if (garden) w(`  <defs>
@@ -1655,7 +1697,7 @@ ${gardenDefs(model.garden, kcm)}
       continue;
     }
     const [x, y, cw, ch] = k.rect;
-    w(`    <clipPath id="clip-${k.id}"><rect x="${n4(x)}" y="${n4(y)}" width="${n4(cw)}" height="${n4(ch)}"/></clipPath>`);
+    w(`    <clipPath id="clip-${k.id}"><rect x="${n5(x)}" y="${n5(y)}" width="${n5(cw)}" height="${n5(ch)}"/></clipPath>`);
   }
   for (const r of model.rooms) if (!r.zone) w(`    <clipPath id="clip-${r.id}"><polygon points="${pts2(r.points)}"/></clipPath>`);
   for (const z of model.zones || []) w(`    <clipPath id="clip-${z.id}"><polygon points="${pts2(z.points)}"/></clipPath>`);
@@ -1668,7 +1710,7 @@ ${gardenDefs(model.garden, kcm)}
   const shown = (model.dividers || []).filter((d) => d.show);
   if (shown.length) {
     w(`  <g id="dividers" fill="none" stroke="#3a4861" stroke-width="1" stroke-dasharray="6 4" pointer-events="none">`);
-    for (const d of shown) w(`    <line x1="${n4(d.a[0])}" y1="${n4(d.a[1])}" x2="${n4(d.b[0])}" y2="${n4(d.b[1])}"/>`);
+    for (const d of shown) w(`    <line x1="${n5(d.a[0])}" y1="${n5(d.a[1])}" x2="${n5(d.b[0])}" y2="${n5(d.b[1])}"/>`);
     w(`  </g>`);
   }
   if (Array.isArray(model.furniture) && model.furniture.length) w(furnitureLayer(model.furniture));
@@ -1685,7 +1727,7 @@ ${gardenDefs(model.garden, kcm)}
   for (const r of model.rooms) {
     if (!r.label) continue;
     const [x, y] = r.label;
-    w(`    <text id="label-${r.id}" x="${n4(x)}" y="${n4(y)}" transform="rotate(${n4(textRot)} ${n4(x)} ${n4(y)})">${esc3(r.name)}</text>`);
+    w(`    <text id="label-${r.id}" x="${n5(x)}" y="${n5(y)}" transform="rotate(${n5(textRot)} ${n5(x)} ${n5(y)})">${esc3(r.name)}</text>`);
   }
   w(`  </g>`);
   const labelled = (model.devices || []).filter((d) => d.labels);
@@ -1700,10 +1742,10 @@ ${gardenDefs(model.garden, kcm)}
         [N.attrState]: m.state,
         "data-job": m.job,
         [N.attrEnd]: m.end,
-        x: n4(x),
+        x: n5(x),
         dy: i ? 12 : void 0
       })}></tspan>`);
-      w(`    <text id="${d.labels.id}" x="${n4(x)}" y="${n4(y)}" transform="rotate(${n4(textRot)} ${n4(x)} ${n4(y)})">
+      w(`    <text id="${d.labels.id}" x="${n5(x)}" y="${n5(y)}" transform="rotate(${n5(textRot)} ${n5(x)} ${n5(y)})">
 ${spans.join("\n")}
     </text>`);
     }
@@ -1713,15 +1755,15 @@ ${spans.join("\n")}
      dominant-baseline="middle">`);
   for (const k of model.climate || []) {
     const [x, y] = k.at;
-    const X = n4(x);
-    const icon = (alt) => `    <g id="climate-${k.id}${alt ? "-icon" : ""}" class="climate-icon${alt ? " alt" : ""}" transform="translate(${X} ${n4(y)}) rotate(${n4(textRot)})"${attrs({ "data-temp": alt ? void 0 : k.temperature, "data-hum": alt ? void 0 : k.humidity })}><circle r="7" fill="#1b2433" stroke="#8ea1ba" stroke-width="0.8"/><path d="M-2.2 1.6 V-3.6 A1.2 1.2 0 0 1 0.2 -3.6 V1.6 A2.2 2.2 0 1 1 -2.2 1.6 Z" fill="none" stroke="#c3cfdf" stroke-width="0.7"/><circle cx="-1" cy="3.2" r="1.1" fill="#e57373"/><path d="M3.6 -2.6 C2.6 -1.2 2.2 -0.4 2.2 0.4 A1.4 1.4 0 0 0 5 0.4 C5 -0.4 4.6 -1.2 3.6 -2.6 Z" fill="#6fc9ef"/></g>`;
+    const X = n5(x);
+    const icon = (alt) => `    <g id="climate-${k.id}${alt ? "-icon" : ""}" class="climate-icon${alt ? " alt" : ""}" transform="translate(${X} ${n5(y)}) rotate(${n5(textRot)})"${attrs({ "data-temp": alt ? void 0 : k.temperature, "data-hum": alt ? void 0 : k.humidity })}><circle r="7" fill="#1b2433" stroke="#8ea1ba" stroke-width="0.8"/><path d="M-2.2 1.6 V-3.6 A1.2 1.2 0 0 1 0.2 -3.6 V1.6 A2.2 2.2 0 1 1 -2.2 1.6 Z" fill="none" stroke="#c3cfdf" stroke-width="0.7"/><circle cx="-1" cy="3.2" r="1.1" fill="#e57373"/><path d="M3.6 -2.6 C2.6 -1.2 2.2 -0.4 2.2 0.4 A1.4 1.4 0 0 0 5 0.4 C5 -0.4 4.6 -1.2 3.6 -2.6 Z" fill="#6fc9ef"/></g>`;
     if (k.display !== "icon") w(icon(true));
     if (k.display === "icon") {
       w(icon(false));
       continue;
     }
     const name = k.name ? `<tspan class="climate-name" x="${X}">${esc3(k.name)}</tspan>` : "";
-    w(`    <text id="climate-${k.id}" x="${X}" y="${n4(y)}" transform="rotate(${n4(textRot)} ${X} ${n4(y)})"${attrs({ "data-temp": k.temperature, "data-hum": k.humidity })}>${name}<tspan class="climate-temp" x="${X}"${k.name ? ' dy="15"' : ""}>\u2014</tspan><tspan class="climate-hum" x="${X}" dy="13">\u2014</tspan></text>`);
+    w(`    <text id="climate-${k.id}" x="${X}" y="${n5(y)}" transform="rotate(${n5(textRot)} ${X} ${n5(y)})"${attrs({ "data-temp": k.temperature, "data-hum": k.humidity })}>${name}<tspan class="climate-temp" x="${X}"${k.name ? ' dy="15"' : ""}>\u2014</tspan><tspan class="climate-hum" x="${X}" dy="13">\u2014</tspan></text>`);
   }
   w(`  </g>`);
   const wallPath = (id, list) => `<path id="${id}" fill="#000000" fill-rule="nonzero" stroke="none" d="
@@ -1737,7 +1779,7 @@ ${spans.join("\n")}
   const hide = c.door_symbols === false;
   w(`  <g id="doors-interior"${hide ? ` class="${N.noSymbol}"` : ""} fill="none" stroke="#384354" stroke-width="1">`);
   for (const d of doors.filter((d2) => !d2.exterior)) {
-    w(`    <g id="${d.id}" data-width="${n4(doorWidth(d))}"${contactAttr(d.contact)}>
+    w(`    <g id="${d.id}" data-width="${n5(doorWidth(d))}"${contactAttr(d.contact)}>
 ` + doorShape(d, false) + `
     </g>`);
   }
@@ -1750,17 +1792,17 @@ ${spans.join("\n")}
   w(`  <g id="openings-exterior">`);
   for (const win of model.windows) {
     if (win.type === "hst") {
-      w(`    <g id="${win.id}" data-facade="${win.facade}" data-type="hst" data-width="${n4(win.width)}"${contactAttr((win.contacts || [])[0])}>`);
+      w(`    <g id="${win.id}" data-facade="${win.facade}" data-type="hst" data-width="${n5(win.width)}"${contactAttr((win.contacts || [])[0])}>`);
       if (win.line) {
         const H = win.tick || 4, [a, b] = win.line, L0 = len2(win.line);
         const ux = (b[0] - a[0]) / (L0 || 1), uy = (b[1] - a[1]) / (L0 || 1), mx = -uy, my = ux;
         const dist = (q) => Math.abs((q[0] - a[0]) * mx + (q[1] - a[1]) * my);
         const t = Math.max(...Object.values(win.sashes).map((l) => dist(l[0]))), ds = t * 0.55, F = t + ds;
         const B = Math.min(0.8 * F, L0 / 6);
-        const ln = (p2, q, cls, sw, extra = "") => `      <line class="${cls}"${extra} x1="${n4(p2[0])}" y1="${n4(p2[1])}" x2="${n4(q[0])}" y2="${n4(q[1])}" stroke="#6fc9ef" stroke-width="${sw}"/>`;
+        const ln = (p2, q, cls, sw, extra = "") => `      <line class="${cls}"${extra} x1="${n5(p2[0])}" y1="${n5(p2[1])}" x2="${n5(q[0])}" y2="${n5(q[1])}" stroke="#6fc9ef" stroke-width="${sw}"/>`;
         const box = (p2, q, d, cls) => {
           const c2 = [[p2[0] + mx * d, p2[1] + my * d], [q[0] + mx * d, q[1] + my * d], [q[0] - mx * d, q[1] - my * d], [p2[0] - mx * d, p2[1] - my * d]];
-          return `      <polygon class="${cls}" points="${c2.map((v) => `${n4(v[0])},${n4(v[1])}`).join(" ")}" fill="none" stroke="#6fc9ef" stroke-width="0.6"/>`;
+          return `      <polygon class="${cls}" points="${c2.map((v) => `${n5(v[0])},${n5(v[1])}`).join(" ")}" fill="none" stroke="#6fc9ef" stroke-width="0.6"/>`;
         };
         w(box(a, b, F, "frame"));
         for (const e of [[a, B], [b, -B]]) {
@@ -1794,10 +1836,10 @@ ${spans.join("\n")}
       const at = (f) => at0(f);
       const off = (q, t) => [q[0] + ux * t, q[1] + uy * t];
       const B = Math.min(0.8 * F, L0 / (3 * k2));
-      const across = (q, cls = "frame-cross") => `      <line class="${cls}" x1="${n4(q[0] + mx * F)}" y1="${n4(q[1] + my * F)}" x2="${n4(q[0] - mx * F)}" y2="${n4(q[1] - my * F)}" stroke="#6fc9ef" stroke-width="0.6"/>`;
+      const across = (q, cls = "frame-cross") => `      <line class="${cls}" x1="${n5(q[0] + mx * F)}" y1="${n5(q[1] + my * F)}" x2="${n5(q[0] - mx * F)}" y2="${n5(q[1] - my * F)}" stroke="#6fc9ef" stroke-width="0.6"/>`;
       const parts = [];
       const c2 = [[a[0] + mx * F, a[1] + my * F], [b[0] + mx * F, b[1] + my * F], [b[0] - mx * F, b[1] - my * F], [a[0] - mx * F, a[1] - my * F]];
-      parts.push(`      <polygon class="frame" points="${c2.map((v) => `${n4(v[0])},${n4(v[1])}`).join(" ")}" fill="none" stroke="#6fc9ef" stroke-width="0.6"/>`);
+      parts.push(`      <polygon class="frame" points="${c2.map((v) => `${n5(v[0])},${n5(v[1])}`).join(" ")}" fill="none" stroke="#6fc9ef" stroke-width="0.6"/>`);
       parts.push(across(off(a, B)), across(off(b, -B)));
       for (let i = 0; i < k2; i++) {
         const p0 = off(at(div(i)), i ? B / 2 : B), p1 = off(at(div(i + 1)), i + 1 < k2 ? -B / 2 : -B);
@@ -1808,13 +1850,13 @@ ${spans.join("\n")}
           parts.push(`      <line class="${N.paneTick}" ${lineXY([[q[0] - mx * H, q[1] - my * H], [q[0] + mx * H, q[1] + my * H]])} stroke-opacity="0"/>`);
         }
       }
-      w(`    <g id="${win.id}" data-facade="${win.facade}" data-width="${n4(win.width || L0)}"${contactAttr(one)}>
+      w(`    <g id="${win.id}" data-facade="${win.facade}" data-width="${n5(win.width || L0)}"${contactAttr(one)}>
 ${parts.join("\n")}
     </g>`);
     }
   }
   for (const d of doors.filter((d2) => d2.exterior)) {
-    w(`    <g id="${d.id}"${hide ? ` class="${N.noSymbol}"` : ""} data-facade="${d.facade}" data-width="${n4(doorWidth(d))}"${contactAttr(d.contact)}
+    w(`    <g id="${d.id}"${hide ? ` class="${N.noSymbol}"` : ""} data-facade="${d.facade}" data-width="${n5(doorWidth(d))}"${contactAttr(d.contact)}
        fill="none" stroke="#384354" stroke-width="1">
 ` + doorShape(d, true) + `
     </g>`);
@@ -1836,7 +1878,7 @@ ${parts.join("\n")}
   return out.join("\n") + "\n";
 }
 var len2 = ([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-var lineXY = ([a, b]) => `x1="${n4(a[0])}" y1="${n4(a[1])}" x2="${n4(b[0])}" y2="${n4(b[1])}"`;
+var lineXY = ([a, b]) => `x1="${n5(a[0])}" y1="${n5(a[1])}" x2="${n5(b[0])}" y2="${n5(b[1])}"`;
 var doorWidth = (d) => d.width || len2([d.hinge, d.leaf]);
 var contactAttr = (e) => e ? ` ${N.attrContact}="${esc3(e)}"` : "";
 function fanPath(x, y, dir, fov, r) {
@@ -1849,22 +1891,23 @@ function doorShape(d, named) {
     const dash = (d.dashed ? ' stroke-dasharray="4 3"' : "") + look;
     return d.lines.map((l) => `      <line ${lineXY(l)}${dash}/>`).join("\n");
   }
-  return named ? `      <line id="${d.id}-leaf" x1="${n4(d.hinge[0])}" y1="${n4(d.hinge[1])}" x2="${n4(d.leaf[0])}" y2="${n4(d.leaf[1])}"/>
+  return named ? `      <line id="${d.id}-leaf" x1="${n5(d.hinge[0])}" y1="${n5(d.hinge[1])}" x2="${n5(d.leaf[0])}" y2="${n5(d.leaf[1])}"/>
       <path id="${d.id}-swing" stroke-width="0.6"
-            d="${doorArc(d)}"/>` : `      <line x1="${n4(d.hinge[0])}" y1="${n4(d.hinge[1])}" x2="${n4(d.leaf[0])}" y2="${n4(d.leaf[1])}"/>
+            d="${doorArc(d)}"/>` : `      <line x1="${n5(d.hinge[0])}" y1="${n5(d.hinge[1])}" x2="${n5(d.leaf[0])}" y2="${n5(d.leaf[1])}"/>
       <path stroke-width="0.6" d="${doorArc(d)}"/>`;
 }
 function doorArc(d) {
-  const r = n4(doorWidth(d));
-  return `M${n4(d.closed[0])} ${n4(d.closed[1])} A${r} ${r} 0 0 ${d.sweep} ${n4(d.leaf[0])} ${n4(d.leaf[1])}`;
+  const r = n5(doorWidth(d));
+  return `M${n5(d.closed[0])} ${n5(d.closed[1])} A${r} ${r} 0 0 ${d.sweep} ${n5(d.leaf[0])} ${n5(d.leaf[1])}`;
 }
 function glowCircle(at, r, fill, cls = "glow") {
-  return `<circle class="${cls}" cx="${n4(at[0])}" cy="${n4(at[1])}" r="${n4(r)}" fill="url(#${fill})" stroke="none" opacity="0"/>`;
+  return `<circle class="${cls}" cx="${n5(at[0])}" cy="${n5(at[1])}" r="${n5(r)}" fill="url(#${fill})" stroke="none" opacity="0"/>`;
 }
-function bulbUse(b, kind, upright, cls = "bulb") {
+function bulbUse(b, kind, upright, cls = "bulb", symbol) {
+  if (symbol === "dot") return `<circle class="${cls} dot" cx="${n5(b[0])}" cy="${n5(b[1])}" r="2"/>`;
   const rot = b.length > 2 ? b[2] : upright;
   const scale2 = kind === "night" ? ` scale(${NIGHT_BULB_SCALE})` : "";
-  return `<use class="${cls}" href="#bulb" transform="translate(${n4(b[0])} ${n4(b[1])}) rotate(${n4(rot)})${scale2}"/>`;
+  return `<use class="${cls}" href="#bulb" transform="translate(${n5(b[0])} ${n5(b[1])}) rotate(${n5(rot)})${scale2}"/>`;
 }
 var SYMBOL_WHITES = { warm: "#ffc300", neutral: "#f2d58c", cool: "#7fc0ff" };
 function symbolWhite(c) {
@@ -1890,12 +1933,16 @@ function light(l, clipOf, upright) {
   if (l.rail) lines.push(`      <polyline class="rail" points="${pts2(l.rail)}" fill="none"/>`);
   if (l.strip) {
     const [x, y, sw, sh] = l.strip;
-    lines.push(`      <rect class="led" x="${n4(x)}" y="${n4(y)}" width="${n4(sw)}" height="${n4(sh)}" rx="0.3"/>`);
+    lines.push(`      <rect class="led" x="${n5(x)}" y="${n5(y)}" width="${n5(sw)}" height="${n5(sh)}" rx="0.3"/>`);
   }
   for (const b of bulbs) {
-    if (SHADES[l.kind]) lines.push(`      <circle class="shade" cx="${n4(b[0])}" cy="${n4(b[1])}" r="${SHADES[l.kind]}" fill="none" stroke-width="0.7"${l.kind === "pendant" ? ' stroke-dasharray="1.6 1.1"' : ""}/>`);
-    if (l.kind === "garden_lamp") lines.push(`      <rect class="shade" x="${n4(b[0] - 7.5)}" y="${n4(b[1] - 7.5)}" width="15" height="15" rx="2" fill="none" stroke-width="0.7"/>`);
-    lines.push("      " + bulbUse(b, l.kind, upright));
+    if (l.kind === "christmas_tree") {
+      lines.push("      " + christmasTree(b, (l.size || TREE_CM / 1.75) / 2, { colourful: !symbolWhite(l.color), upright }));
+      continue;
+    }
+    if (SHADES[l.kind]) lines.push(`      <circle class="shade" cx="${n5(b[0])}" cy="${n5(b[1])}" r="${SHADES[l.kind]}" fill="none" stroke-width="0.7"${l.kind === "pendant" ? ' stroke-dasharray="1.6 1.1"' : ""}/>`);
+    if (l.kind === "garden_lamp") lines.push(`      <rect class="shade" x="${n5(b[0] - 7.5)}" y="${n5(b[1] - 7.5)}" width="15" height="15" rx="2" fill="none" stroke-width="0.7"/>`);
+    lines.push("      " + bulbUse(b, l.kind, upright, "bulb", l.symbol));
   }
   lines.push(`    </g>`);
   return lines.join("\n");
@@ -1926,13 +1973,13 @@ function chandelier(f, smallAt, rot) {
   for (let i = 0; i < N3; i++) {
     const a = -Math.PI * 3 / 4 + 2 * Math.PI * i / N3, c = Math.cos(a), s = Math.sin(a);
     const small = Math.floor((i + 1) * S / N3) > Math.floor(i * S / N3);
-    arms += `M${n4(c * 1.8)} ${n4(s * 1.8)}L${n4(c * (R - rb))} ${n4(s * (R - rb))}`;
-    bulbs += `<circle class="ch-b ch-${small ? 1 : 3}" cx="${n4(c * R)}" cy="${n4(s * R)}" r="${n4(rb)}"/>`;
+    arms += `M${n5(c * 1.8)} ${n5(s * 1.8)}L${n5(c * (R - rb))} ${n5(s * (R - rb))}`;
+    bulbs += `<circle class="ch-b ch-${small ? 1 : 3}" cx="${n5(c * R)}" cy="${n5(s * R)}" r="${n5(rb)}"/>`;
   }
-  return `<g class="bulb-shared chandelier" transform="translate(${n4(f.at[0])} ${n4(f.at[1])}) rotate(${n4(rot)})"><circle class="ch-hub" r="1.6"/><path class="ch-arm" d="${arms}"/>${bulbs}</g>`;
+  return `<g class="bulb-shared chandelier" transform="translate(${n5(f.at[0])} ${n5(f.at[1])}) rotate(${n5(rot)})"><circle class="ch-hub" r="1.6"/><path class="ch-arm" d="${arms}"/>${bulbs}</g>`;
 }
 function hitRect([x, y, w, h]) {
-  return `<rect class="${N.hitArea}" x="${n4(x)}" y="${n4(y)}" width="${n4(w)}" height="${n4(h)}"/>`;
+  return `<rect class="${N.hitArea}" x="${n5(x)}" y="${n5(y)}" width="${n5(w)}" height="${n5(h)}"/>`;
 }
 function device(d, clipOf, upright = 0) {
   const cls = { presence: N.presence, appliance: N.appliance, climate_unit: N.ac, tv: "tv", motion: N.motion, icon: N.iconDevice, skylight: "skylight" }[d.type];
@@ -1947,28 +1994,28 @@ function device(d, clipOf, upright = 0) {
   if (d.hit && shaped) {
     const [x, y, w, h] = d.hit, a = (Math.round((d.beam_dir ?? 180) / 90) * 90 % 360 + 360) % 360;
     const side = a % 180 === 0, W2 = side ? w : h, D = side ? h : w;
-    const tf = `translate(${n4(x + w / 2)} ${n4(y + h / 2)}) rotate(${a - 180})`;
+    const tf = `translate(${n5(x + w / 2)} ${n5(y + h / 2)}) rotate(${a - 180})`;
     const X0 = -W2 / 2, Y0 = -D / 2, g = [];
     if (d.type === "tv") {
       const t = Math.max(1.6, D * 0.35), y1 = Y0 + D * 0.45;
-      g.push(`<rect class="tv-mount" x="${n4(-W2 * 0.18)}" y="${n4(Y0)}" width="${n4(W2 * 0.36)}" height="${n4(y1 - Y0)}" rx="0.6"/>`);
-      g.push(`<rect class="tv-body" x="${n4(X0)}" y="${n4(y1)}" width="${n4(W2)}" height="${n4(t)}" rx="${n4(Math.min(1.2, t / 2))}"/>`);
-      g.push(`<line class="tv-screen" x1="${n4(X0 + 1)}" y1="${n4(y1 + t)}" x2="${n4(-X0 - 1)}" y2="${n4(y1 + t)}"/>`);
+      g.push(`<rect class="tv-mount" x="${n5(-W2 * 0.18)}" y="${n5(Y0)}" width="${n5(W2 * 0.36)}" height="${n5(y1 - Y0)}" rx="0.6"/>`);
+      g.push(`<rect class="tv-body" x="${n5(X0)}" y="${n5(y1)}" width="${n5(W2)}" height="${n5(t)}" rx="${n5(Math.min(1.2, t / 2))}"/>`);
+      g.push(`<line class="tv-screen" x1="${n5(X0 + 1)}" y1="${n5(y1 + t)}" x2="${n5(-X0 - 1)}" y2="${n5(y1 + t)}"/>`);
     } else if (d.type === "climate_unit") {
       const r = Math.min(D * 0.45, W2 * 0.12);
-      g.push(`<path class="ac-body" d="M${n4(X0)} ${n4(Y0)} H${n4(-X0)} V${n4(-Y0 - r)} Q${n4(-X0)} ${n4(-Y0)} ${n4(-X0 - r)} ${n4(-Y0)} H${n4(X0 + r)} Q${n4(X0)} ${n4(-Y0)} ${n4(X0)} ${n4(-Y0 - r)} Z"/>`);
+      g.push(`<path class="ac-body" d="M${n5(X0)} ${n5(Y0)} H${n5(-X0)} V${n5(-Y0 - r)} Q${n5(-X0)} ${n5(-Y0)} ${n5(-X0 - r)} ${n5(-Y0)} H${n5(X0 + r)} Q${n5(X0)} ${n5(-Y0)} ${n5(X0)} ${n5(-Y0 - r)} Z"/>`);
       for (const f of [0.55, 0.7, 0.85]) {
         const yy = Y0 + D * f, inset2 = W2 * 0.08;
-        g.push(`<line class="ac-louvre" x1="${n4(X0 + inset2)}" y1="${n4(yy)}" x2="${n4(-X0 - inset2)}" y2="${n4(yy)}"/>`);
+        g.push(`<line class="ac-louvre" x1="${n5(X0 + inset2)}" y1="${n5(yy)}" x2="${n5(-X0 - inset2)}" y2="${n5(yy)}"/>`);
       }
-      g.push(`<circle class="ac-led" cx="${n4(-X0 - W2 * 0.1)}" cy="${n4(Y0 + D * 0.3)}" r="${n4(Math.max(0.6, D * 0.06))}"/>`);
+      g.push(`<circle class="ac-led" cx="${n5(-X0 - W2 * 0.1)}" cy="${n5(Y0 + D * 0.3)}" r="${n5(Math.max(0.6, D * 0.06))}"/>`);
     } else {
-      const k = d.kind, m0 = Math.min(W2, D), rr = (x0, y0, w0, h0, r0, cls2) => `<rect class="${cls2}" x="${n4(x0)}" y="${n4(y0)}" width="${n4(w0)}" height="${n4(h0)}" rx="${n4(r0)}"/>`;
+      const k = d.kind, m0 = Math.min(W2, D), rr = (x0, y0, w0, h0, r0, cls2) => `<rect class="${cls2}" x="${n5(x0)}" y="${n5(y0)}" width="${n5(w0)}" height="${n5(h0)}" rx="${n5(r0)}"/>`;
       g.push(rr(X0, Y0, W2, D, Math.min(3, m0 * 0.08), "unit-body"));
-      const cs = (cx, cy, r, cls2) => `<circle class="${cls2}" cx="${n4(cx)}" cy="${n4(cy)}" r="${n4(r)}"/>`;
-      const ln = (x1, y1, x2, y2, cls2) => `<line class="${cls2}" x1="${n4(x1)}" y1="${n4(y1)}" x2="${n4(x2)}" y2="${n4(y2)}"/>`;
+      const cs = (cx, cy, r, cls2) => `<circle class="${cls2}" cx="${n5(cx)}" cy="${n5(cy)}" r="${n5(r)}"/>`;
+      const ln = (x1, y1, x2, y2, cls2) => `<line class="${cls2}" x1="${n5(x1)}" y1="${n5(y1)}" x2="${n5(x2)}" y2="${n5(y2)}"/>`;
       if ((k === "washer" || k === "dryer") && d.top) {
-        g.push(`<polygon class="unit-half" points="${n4(X0)},${n4(Y0)} ${n4(X0)},${n4(-Y0)} ${n4(-X0)},${n4(-Y0)}"/>`);
+        g.push(`<polygon class="unit-half" points="${n5(X0)},${n5(Y0)} ${n5(X0)},${n5(-Y0)} ${n5(-X0)},${n5(-Y0)}"/>`);
         g.push(ln(X0, Y0, -X0, -Y0, "unit-line"));
         const half = (kk, cx, cy) => {
           const r = m0 * 0.15, out = [cs(cx, cy, r, "unit-door"), cs(cx, cy, r * 0.62, "unit-glass")];
@@ -2018,21 +2065,21 @@ function device(d, clipOf, upright = 0) {
         for (let i = 1; i < 10; i++) g.push(cs(X0 + W2 * i / 10, D * 0.15, Math.min(0.9, D * 0.12), "unit-knob"));
       } else if (k === "projector") {
         g.push(cs(-W2 * 0.2, -Y0 - D * 0.18, m0 * 0.16, "unit-door"), cs(-W2 * 0.2, -Y0 - D * 0.18, m0 * 0.08, "unit-glass"));
-        g.push(`<path class="unit-throw" d="M${n4(-W2 * 0.2 - m0 * 0.1)} ${n4(-Y0)} L${n4(-W2 * 0.2 - W2 * 0.6)} ${n4(-Y0 + D * 1.6)} H${n4(-W2 * 0.2 + W2 * 0.6)} L${n4(-W2 * 0.2 + m0 * 0.1)} ${n4(-Y0)} Z"/>`);
+        g.push(`<path class="unit-throw" d="M${n5(-W2 * 0.2 - m0 * 0.1)} ${n5(-Y0)} L${n5(-W2 * 0.2 - W2 * 0.6)} ${n5(-Y0 + D * 1.6)} H${n5(-W2 * 0.2 + W2 * 0.6)} L${n5(-W2 * 0.2 + m0 * 0.1)} ${n5(-Y0)} Z"/>`);
         g.push(ln(W2 * 0.1, Y0 + D * 0.3, -X0 - W2 * 0.1, Y0 + D * 0.3, "unit-rack"));
       } else if (k === "console") {
         g.push(ln(X0 + W2 * 0.15, -Y0 - D * 0.25, -X0 - W2 * 0.35, -Y0 - D * 0.25, "unit-line"), cs(-X0 - W2 * 0.15, -Y0 - D * 0.25, m0 * 0.07, "unit-led"));
       } else if (k === "washdry") {
         g.push(ln(X0, Y0 + D * 0.2, -X0, Y0 + D * 0.2, "unit-line"), cs(X0 + W2 * 0.22, Y0 + D * 0.1, m0 * 0.05, "unit-knob"));
         g.push(cs(0, D * 0.1, m0 * 0.3, "unit-door"), cs(0, D * 0.1, m0 * 0.2, "unit-glass"));
-        for (const f of [-0.06, 0.1]) g.push(`<path class="unit-heat" d="M${n4(-m0 * 0.12)} ${n4(D * f + D * 0.04)} q${n4(m0 * 0.06)} ${n4(-m0 * 0.04)} ${n4(m0 * 0.12)} 0 t${n4(m0 * 0.12)} 0" fill="none"/>`);
+        for (const f of [-0.06, 0.1]) g.push(`<path class="unit-heat" d="M${n5(-m0 * 0.12)} ${n5(D * f + D * 0.04)} q${n5(m0 * 0.06)} ${n5(-m0 * 0.04)} ${n5(m0 * 0.12)} 0 t${n5(m0 * 0.12)} 0" fill="none"/>`);
       } else if (k === "wine_fridge") {
         g.push(rr(X0 + W2 * 0.08, Y0 + D * 0.12, W2 * 0.84, D * 0.74, 1, "unit-glass"));
         for (const f of [-0.25, 0, 0.25]) g.push(cs(W2 * f, -D * 0.02, m0 * 0.08, "unit-knob"));
         g.push(ln(-X0 - W2 * 0.12, -Y0 - D * 0.04, -X0 - W2 * 0.12, -Y0 - D * 0.22, "unit-handle"));
       } else if (k === "mower") {
         g.length = 0;
-        g.push(`<path class="unit-body" d="M${n4(X0)} ${n4(Y0)} H${n4(-X0)} V${n4(-Y0 - W2 * 0.4)} Q${n4(-X0)} ${n4(-Y0)} 0 ${n4(-Y0)} Q${n4(X0)} ${n4(-Y0)} ${n4(X0)} ${n4(-Y0 - W2 * 0.4)} Z"/>`);
+        g.push(`<path class="unit-body" d="M${n5(X0)} ${n5(Y0)} H${n5(-X0)} V${n5(-Y0 - W2 * 0.4)} Q${n5(-X0)} ${n5(-Y0)} 0 ${n5(-Y0)} Q${n5(X0)} ${n5(-Y0)} ${n5(X0)} ${n5(-Y0 - W2 * 0.4)} Z"/>`);
         g.push(rr(X0 - 2, Y0 + D * 0.05, 4, D * 0.35, 1, "unit-handle"), rr(-X0 - 2, Y0 + D * 0.05, 4, D * 0.35, 1, "unit-handle"));
         g.push(cs(0, D * 0.05, m0 * 0.12, "unit-door"));
       } else if (k === "radiator") {
@@ -2044,18 +2091,18 @@ function device(d, clipOf, upright = 0) {
       } else if (k === "water_tank") {
         g.length = 0;
         g.push(cs(0, 0, m0 / 2, "unit-body"), cs(0, 0, m0 * 0.32, "unit-line"));
-        g.push(`<circle class="ia-red" cx="${n4(-m0 * 0.15)}" cy="${n4(Y0 + D * 0.12)}" r="${n4(m0 * 0.05)}"/>`, `<circle class="ia-blue" cx="${n4(m0 * 0.15)}" cy="${n4(Y0 + D * 0.12)}" r="${n4(m0 * 0.05)}"/>`);
+        g.push(`<circle class="ia-red" cx="${n5(-m0 * 0.15)}" cy="${n5(Y0 + D * 0.12)}" r="${n5(m0 * 0.05)}"/>`, `<circle class="ia-blue" cx="${n5(m0 * 0.15)}" cy="${n5(Y0 + D * 0.12)}" r="${n5(m0 * 0.05)}"/>`);
       } else if (k === "rack") {
         const items = d.items || [], rows = Math.max(items.length, 3), top = Y0 + D * 0.12, h2 = D * 0.8 / rows;
         for (let i = 0; i < rows; i++) g.push(rr(X0 + W2 * 0.1, top + i * h2 + h2 * 0.12, W2 * 0.8, h2 * 0.76, 0.6, items[i] ? "rack-unit" : "rack-empty"));
         rackRows = { tf, items, x: X0 + W2 * 0.1, w: W2 * 0.8, top, h: h2 };
       } else if (k === "recuperator") {
         for (const f of [-0.33, -0.11, 0.11, 0.33]) g.push(cs(W2 * f, Y0 + D * 0.18, m0 * 0.09, "unit-duct"));
-        g.push(`<path class="unit-arrow ia-blue" d="M${n4(X0 + W2 * 0.15)} ${n4(D * 0.05)} H${n4(-X0 - W2 * 0.2)}" fill="none"/>`);
-        g.push(`<path class="unit-arrow ia-red" d="M${n4(-X0 - W2 * 0.15)} ${n4(D * 0.25)} H${n4(X0 + W2 * 0.2)}" fill="none" stroke="#e57373"/>`);
+        g.push(`<path class="unit-arrow ia-blue" d="M${n5(X0 + W2 * 0.15)} ${n5(D * 0.05)} H${n5(-X0 - W2 * 0.2)}" fill="none"/>`);
+        g.push(`<path class="unit-arrow ia-red" d="M${n5(-X0 - W2 * 0.15)} ${n5(D * 0.25)} H${n5(X0 + W2 * 0.2)}" fill="none" stroke="#e57373"/>`);
       } else if (k === "boiler") {
         g.push(rr(-W2 * 0.2, -D * 0.05, W2 * 0.4, D * 0.35, 1, "unit-line"));
-        g.push(`<path class="ia-red" d="M0 ${n4(D * 0)} C${n4(W2 * 0.08)} ${n4(D * 0.1)} ${n4(W2 * 0.08)} ${n4(D * 0.18)} 0 ${n4(D * 0.24)} C${n4(-W2 * 0.08)} ${n4(D * 0.18)} ${n4(-W2 * 0.08)} ${n4(D * 0.1)} 0 ${n4(D * 0)} Z"/>`);
+        g.push(`<path class="ia-red" d="M0 ${n5(D * 0)} C${n5(W2 * 0.08)} ${n5(D * 0.1)} ${n5(W2 * 0.08)} ${n5(D * 0.18)} 0 ${n5(D * 0.24)} C${n5(-W2 * 0.08)} ${n5(D * 0.18)} ${n5(-W2 * 0.08)} ${n5(D * 0.1)} 0 ${n5(D * 0)} Z"/>`);
         g.push(ln(X0 + W2 * 0.25, Y0 + D * 0.2, -X0 - W2 * 0.25, Y0 + D * 0.2, "unit-line"));
       } else if (k === "media") {
         g.push(cs(0, D * 0.12, m0 * 0.28, "unit-door"), cs(0, D * 0.12, m0 * 0.1, "unit-glass"), cs(0, Y0 + D * 0.2, m0 * 0.08, "unit-knob"));
@@ -2069,12 +2116,12 @@ function device(d, clipOf, upright = 0) {
       topGroup = R.items.map((it, i) => {
         const y2 = R.top + i * R.h + R.h * 0.12, hh = R.h * 0.76;
         return `    <g id="${it.id}" data-entity="${esc3(it.entity || "")}" class="${N.appliance} rack-item"${attrs({ "data-kind": it.kind })}>
-      <g transform="${R.tf}"><rect class="${N.hitArea}" x="${n4(R.x)}" y="${n4(y2)}" width="${n4(R.w)}" height="${n4(hh)}"/><circle class="rack-led" cx="${n4(R.x + R.w - hh * 0.5)}" cy="${n4(y2 + hh / 2)}" r="${n4(Math.min(1.4, hh * 0.22))}" pointer-events="none"/></g>
+      <g transform="${R.tf}"><rect class="${N.hitArea}" x="${n5(R.x)}" y="${n5(y2)}" width="${n5(R.w)}" height="${n5(hh)}"/><circle class="rack-led" cx="${n5(R.x + R.w - hh * 0.5)}" cy="${n5(y2 + hh / 2)}" r="${n5(Math.min(1.4, hh * 0.22))}" pointer-events="none"/></g>
     </g>`;
       }).join("\n");
     }
     if (d.type === "appliance" && d.top) {
-      const tri = `${n4(X0)},${n4(Y0)} ${n4(-X0)},${n4(Y0)} ${n4(-X0)},${n4(-Y0)}`;
+      const tri = `${n5(X0)},${n5(Y0)} ${n5(-X0)},${n5(Y0)} ${n5(-X0)},${n5(-Y0)}`;
       topGroup = `    <g id="${d.id}-top" data-entity="${esc3(d.top.entity || "")}" class="${N.appliance} stack-top"${attrs({ "data-kind": d.top.kind })}>
       <g transform="${tf}"><polygon class="${N.hitArea}" points="${tri}"/><polygon class="unit-half" points="${tri}" pointer-events="none"/></g>
     </g>`;
@@ -2083,7 +2130,7 @@ function device(d, clipOf, upright = 0) {
   const fan = () => {
     if (!d.range) return;
     if (d.view && d.view.length > 2) {
-      L.push(`      <polygon class="${N.sensorFan}" points="${d.view.map((p2) => `${n4(p2[0])},${n4(p2[1])}`).join(" ")}"/>`);
+      L.push(`      <polygon class="${N.sensorFan}" points="${d.view.map((p2) => `${n5(p2[0])},${n5(p2[1])}`).join(" ")}"/>`);
       return;
     }
     const path = `<path class="${N.sensorFan}" d="${fanPath(d.at[0], d.at[1], d.direction ?? 90, d.fov ?? 100, d.range)}"/>`;
@@ -2092,37 +2139,37 @@ function device(d, clipOf, upright = 0) {
   if (d.type === "motion") {
     const [x, y] = d.at;
     fan();
-    L.push(`      <circle class="${N.sensorBody}" cx="${n4(x)}" cy="${n4(y)}" r="3.4" fill="none"/>`);
-    L.push(`      <circle class="${N.sensorBody}" cx="${n4(x)}" cy="${n4(y)}" r="1.2"/>`);
+    L.push(`      <circle class="${N.sensorBody}" cx="${n5(x)}" cy="${n5(y)}" r="3.4" fill="none"/>`);
+    L.push(`      <circle class="${N.sensorBody}" cx="${n5(x)}" cy="${n5(y)}" r="1.2"/>`);
   } else if (d.type === "skylight") {
     const [x, y, w, h] = d.hit;
-    L.push(`      <rect class="sky-cover" x="${n4(x)}" y="${n4(y)}" width="${n4(w)}" height="${n4(h)}" rx="2"/>`);
-    L.push(`      <rect class="${N.pane} sky-glass" x="${n4(x)}" y="${n4(y)}" width="${n4(w)}" height="${n4(h)}" rx="2"/>`);
+    L.push(`      <rect class="sky-cover" x="${n5(x)}" y="${n5(y)}" width="${n5(w)}" height="${n5(h)}" rx="2"/>`);
+    L.push(`      <rect class="${N.pane} sky-glass" x="${n5(x)}" y="${n5(y)}" width="${n5(w)}" height="${n5(h)}" rx="2"/>`);
     const v = h >= w;
-    L.push(`      <line class="sky-bar" x1="${n4(v ? x : x + w / 2)}" y1="${n4(v ? y + h / 2 : y)}" x2="${n4(v ? x + w : x + w / 2)}" y2="${n4(v ? y + h / 2 : y + h)}"/>`);
+    L.push(`      <line class="sky-bar" x1="${n5(v ? x : x + w / 2)}" y1="${n5(v ? y + h / 2 : y)}" x2="${n5(v ? x + w : x + w / 2)}" y2="${n5(v ? y + h / 2 : y + h)}"/>`);
   } else if (d.type === "icon") {
     const [x, y] = d.at;
     const pool = ALARM_KINDS.includes(d.kind) ? "alarm-pool" : N.appliancePool;
     L.push(`      <g class="glows"${clipAttr2(clip)}>`);
-    L.push(`        <circle class="glow ${N.deviceGlow}" cx="${n4(x)}" cy="${n4(y)}" r="${n4(d.glow_r || 40)}" fill="url(#${pool})" stroke="none"/>`);
+    L.push(`        <circle class="glow ${N.deviceGlow}" cx="${n5(x)}" cy="${n5(y)}" r="${n5(d.glow_r || 40)}" fill="url(#${pool})" stroke="none"/>`);
     L.push(`      </g>`);
     if (!d.hit) {
-      L.push(`      <circle class="${N.iconBadge}" cx="${n4(x)}" cy="${n4(y)}" r="7.5"/>`);
-      L.push(`      <g transform="translate(${n4(x)} ${n4(y)}) rotate(${n4(upright)}) scale(0.95)"><use class="${N.iconGlyph}" href="#icon-${d.kind}"/></g>`);
+      L.push(`      <circle class="${N.iconBadge}" cx="${n5(x)}" cy="${n5(y)}" r="7.5"/>`);
+      L.push(`      <g transform="translate(${n5(x)} ${n5(y)}) rotate(${n5(upright)}) scale(0.95)"><use class="${N.iconGlyph}" href="#icon-${d.kind}"/></g>`);
     }
-    if (valueEntity) L.push(`      <text class="${N.deviceValue}" x="${n4(x)}" y="${n4(y + 12)}" transform="rotate(${n4(upright)} ${n4(x)} ${n4(y)})">\u2014</text>`);
+    if (valueEntity) L.push(`      <text class="${N.deviceValue}" x="${n5(x)}" y="${n5(y + 12)}" transform="rotate(${n5(upright)} ${n5(x)} ${n5(y)})">\u2014</text>`);
   } else if (d.type === "presence") {
     const [x, y] = d.at;
     fan();
     L.push(`      <g${clipAttr2(clip)}>`);
-    for (const f of [N.wave, N.wave + " f2", N.wave + " f3"]) L.push(`        <circle class="${f}" cx="${n4(x)}" cy="${n4(y)}" r="26"/>`);
+    for (const f of [N.wave, N.wave + " f2", N.wave + " f3"]) L.push(`        <circle class="${f}" cx="${n5(x)}" cy="${n5(y)}" r="26"/>`);
     L.push(`      </g>`);
-    L.push(`      <circle class="${N.sensorBody}" cx="${n4(x)}" cy="${n4(y)}" r="3.4" fill="none"/>`);
-    L.push(`      <circle class="${N.sensorBody}" cx="${n4(x)}" cy="${n4(y)}" r="1.2"/>`);
+    L.push(`      <circle class="${N.sensorBody}" cx="${n5(x)}" cy="${n5(y)}" r="3.4" fill="none"/>`);
+    L.push(`      <circle class="${N.sensorBody}" cx="${n5(x)}" cy="${n5(y)}" r="1.2"/>`);
   } else {
     const gl = d.glow;
     const [x, y] = gl.at;
-    const shape = (cls2, fill) => gl.r ? `<circle class="${cls2}" cx="${n4(x)}" cy="${n4(y)}" r="${n4(gl.r)}" fill="url(#${fill})" stroke="none"/>` : `<ellipse class="${cls2}" cx="${n4(x)}" cy="${n4(y)}" rx="${n4(gl.rx)}" ry="${n4(gl.ry)}" fill="url(#${fill})" stroke="none"/>`;
+    const shape = (cls2, fill) => gl.r ? `<circle class="${cls2}" cx="${n5(x)}" cy="${n5(y)}" r="${n5(gl.r)}" fill="url(#${fill})" stroke="none"/>` : `<ellipse class="${cls2}" cx="${n5(x)}" cy="${n5(y)}" rx="${n5(gl.rx)}" ry="${n5(gl.ry)}" fill="url(#${fill})" stroke="none"/>`;
     const inner = [];
     if (d.type === "appliance") inner.push(shape("glow " + N.applianceGlow, d.alert ? "alarm-pool" : N.appliancePool));
     if (d.type === "tv") inner.push(shape("glow tv-glow", "tv-pool"));
@@ -2145,11 +2192,11 @@ function snowflake(cx, cy) {
   for (let k = 0; k < 6; k++) {
     const a = (-90 - 60 * k) * Math.PI / 180;
     const ux = Math.cos(a), uy = Math.sin(a);
-    d.push(`M${n4(cx)} ${n4(cy)} L${n4(cx + 8 * ux)} ${n4(cy + 8 * uy)}`);
+    d.push(`M${n5(cx)} ${n5(cy)} L${n5(cx + 8 * ux)} ${n5(cy + 8 * uy)}`);
     const bx = cx + 4.8 * ux, by = cy + 4.8 * uy;
     for (const s of [1, -1]) {
       const b = a + s * Math.PI / 4;
-      d.push(`M${n4(bx)} ${n4(by)} L${n4(bx + 2.6 * Math.cos(b))} ${n4(by + 2.6 * Math.sin(b))}`);
+      d.push(`M${n5(bx)} ${n5(by)} L${n5(bx + 2.6 * Math.cos(b))} ${n5(by + 2.6 * Math.sin(b))}`);
     }
   }
   return d.join(" ");
@@ -2175,24 +2222,24 @@ function cover(cv, win, upright = 0) {
   const slats = [];
   for (let k = 1; k < segs; k++) {
     const x = -width / 2 + k * width / segs;
-    slats.push(`          <line class="${N.coverSlat}" x1="${n4(x)}" y1="-3" x2="${n4(x)}" y2="3"/>`);
+    slats.push(`          <line class="${N.coverSlat}" x1="${n5(x)}" y1="-3" x2="${n5(x)}" y2="3"/>`);
   }
   const id = "cover-" + win.id + (cv.sash ? "-" + cv.sash : "");
   const [g0, g1] = glass;
   return [
     `    <g id="${id}" data-entity="${esc3(cv.entity)}" class="cover"`,
-    `       data-x1="${n4(g0[0])}" data-y1="${n4(g0[1])}" data-x2="${n4(g1[0])}" data-y2="${n4(g1[1])}">`,
+    `       data-x1="${n5(g0[0])}" data-y1="${n5(g0[1])}" data-x2="${n5(g1[0])}" data-y2="${n5(g1[1])}">`,
     `      <line class="cover-hit"   ${lineXY(track)}/>`,
-    `      <g class="${N.coverBand}" transform="translate(${n4(band[0])} ${n4(band[1])}) rotate(${n4(ang)})">`,
+    `      <g class="${N.coverBand}" transform="translate(${n5(band[0])} ${n5(band[1])}) rotate(${n5(ang)})">`,
     `        <g class="${N.coverBandScale}" transform="scale(1 1)">`,
-    `          <rect class="${N.coverFabric}" x="${n4(-width / 2)}" y="-3" width="${n4(width)}" height="6" rx="1"/>`,
+    `          <rect class="${N.coverFabric}" x="${n5(-width / 2)}" y="-3" width="${n5(width)}" height="6" rx="1"/>`,
     ...slats,
     `        </g>`,
     `      </g>`,
-    `      <use class="${N.coverIcon} ${N.coverIconClosed}" href="#${N.coverClosedIcon}" transform="translate(${n4(icon[0])} ${n4(icon[1])}) rotate(${n4(ang)})"/>`,
-    `      <use class="${N.coverIcon} ${N.coverIconOpen}" href="#${N.coverOpenIcon}" transform="translate(${n4(icon[0])} ${n4(icon[1])}) rotate(${n4(ang)})"/>`,
+    `      <use class="${N.coverIcon} ${N.coverIconClosed}" href="#${N.coverClosedIcon}" transform="translate(${n5(icon[0])} ${n5(icon[1])}) rotate(${n5(ang)})"/>`,
+    `      <use class="${N.coverIcon} ${N.coverIconOpen}" href="#${N.coverOpenIcon}" transform="translate(${n5(icon[0])} ${n5(icon[1])}) rotate(${n5(ang)})"/>`,
     // while it moves: an arrow instead of the icon, up (opening) or down (closing), upright on the screen
-    `      <g class="cover-move" transform="translate(${n4(icon[0])} ${n4(icon[1])}) rotate(${n4(upright)})"><path class="cover-move-up" d="M0 -4.2 L4 2.4 H-4 Z"/><path class="cover-move-down" d="M0 4.2 L4 -2.4 H-4 Z"/></g>`,
+    `      <g class="cover-move" transform="translate(${n5(icon[0])} ${n5(icon[1])}) rotate(${n5(upright)})"><path class="cover-move-up" d="M0 -4.2 L4 2.4 H-4 Z"/><path class="cover-move-down" d="M0 4.2 L4 -2.4 H-4 Z"/></g>`,
     `    </g>`
   ].join("\n");
 }
@@ -2216,11 +2263,11 @@ function camera(cam) {
       "data-entity-camera-2-hq": cam.entity_2_hq
     })}>`,
     // the fan fades with distance and the camera itself is drawn at its tip - so it does not read as a door swing
-    `      <radialGradient id="${esc3(cam.id)}-fade" gradientUnits="userSpaceOnUse" cx="${n4(x)}" cy="${n4(y)}" r="${n4(r)}"><stop offset="0" stop-color="#a99be0" stop-opacity="0.32"/><stop offset="1" stop-color="#a99be0" stop-opacity="0"/></radialGradient>`,
+    `      <radialGradient id="${esc3(cam.id)}-fade" gradientUnits="userSpaceOnUse" cx="${n5(x)}" cy="${n5(y)}" r="${n5(r)}"><stop offset="0" stop-color="#a99be0" stop-opacity="0.32"/><stop offset="1" stop-color="#a99be0" stop-opacity="0"/></radialGradient>`,
     `      <path class="${N.cameraFan}" d="${fan}" style="fill:url(#${esc3(cam.id)}-fade)"/>`,
-    `      <circle class="${N.cameraMark}" cx="${n4(x)}" cy="${n4(y)}" r="5.5"/>`,
-    `      <g class="camera-icon" transform="translate(${n4(x)} ${n4(y)}) rotate(${n4(cam.direction)})" pointer-events="none"><rect x="-3.6" y="-2.2" width="5" height="4.4" rx="0.8"/><path d="M1.4 -1.2 L3.8 -2.4 V2.4 L1.4 1.2 Z"/></g>`,
-    `      <circle class="${N.cameraHit}" cx="${n4(x)}" cy="${n4(y)}" r="${n4(cam.hit_r || CAMERA_HIT_R)}"/>`,
+    `      <circle class="${N.cameraMark}" cx="${n5(x)}" cy="${n5(y)}" r="5.5"/>`,
+    `      <g class="camera-icon" transform="translate(${n5(x)} ${n5(y)}) rotate(${n5(cam.direction)})" pointer-events="none"><rect x="-3.6" y="-2.2" width="5" height="4.4" rx="0.8"/><path d="M1.4 -1.2 L3.8 -2.4 V2.4 L1.4 1.2 Z"/></g>`,
+    `      <circle class="${N.cameraHit}" cx="${n5(x)}" cy="${n5(y)}" r="${n5(cam.hit_r || CAMERA_HIT_R)}"/>`,
     `    </g>`
   ].join("\n");
 }
@@ -2229,12 +2276,12 @@ function lock(lk, upright) {
   return [
     `    <g id="${lk.id}" class="${N.lock}"`,
     `       data-entity="${esc3(lk.entity)}"`,
-    `       transform="rotate(${n4(upright)} ${n4(x)} ${n4(y)})">`,
-    `      <rect class="${N.lockHit}" x="${n4(x - 11)}" y="${n4(y - 11)}" width="22" height="22"/>`,
-    `      <path class="${N.lockClosed}" d="M${n4(x - 3.3)} ${n4(y - 2.5)} v-3.4 a3.3 3.3 0 0 1 6.6 0 v3.4"/>`,
-    `      <path class="${N.lockOpen}" d="M${n4(x - 3.3)} ${n4(y - 4.3)} v-3.4 a3.3 3.3 0 0 1 6.6 0 v1.1"/>`,
-    `      <rect x="${n4(x - 6)}" y="${n4(y - 2.5)}" width="12" height="9.6" rx="1.6"/>`,
-    `      <circle class="${N.lockKeyhole}" cx="${n4(x)}" cy="${n4(y + 2.3)}" r="1.4"/>`,
+    `       transform="rotate(${n5(upright)} ${n5(x)} ${n5(y)})">`,
+    `      <rect class="${N.lockHit}" x="${n5(x - 11)}" y="${n5(y - 11)}" width="22" height="22"/>`,
+    `      <path class="${N.lockClosed}" d="M${n5(x - 3.3)} ${n5(y - 2.5)} v-3.4 a3.3 3.3 0 0 1 6.6 0 v3.4"/>`,
+    `      <path class="${N.lockOpen}" d="M${n5(x - 3.3)} ${n5(y - 4.3)} v-3.4 a3.3 3.3 0 0 1 6.6 0 v1.1"/>`,
+    `      <rect x="${n5(x - 6)}" y="${n5(y - 2.5)}" width="12" height="9.6" rx="1.6"/>`,
+    `      <circle class="${N.lockKeyhole}" cx="${n5(x)}" cy="${n5(y + 2.3)}" r="1.4"/>`,
     `    </g>`
   ].join("\n");
 }
@@ -2252,7 +2299,8 @@ var REACH_CM = {
   pendant: 300,
   floor_lamp: 250,
   table_lamp: 150,
-  garden_lamp: 250
+  garden_lamp: 250,
+  christmas_tree: 200
 };
 function wallPolygons2(model) {
   const out = [];
@@ -2316,8 +2364,8 @@ function outOfWalls(px, py, polys, gap = 2.5) {
     let best = null;
     for (let i = 0; i < pts3.length; i++) {
       const a = pts3[i], b = pts3[(i + 1) % pts3.length];
-      const n5 = nearest(px, py, [a[0], a[1], b[0], b[1]]);
-      if (!best || n5.d < best.d) best = n5;
+      const n6 = nearest(px, py, [a[0], a[1], b[0], b[1]]);
+      if (!best || n6.d < best.d) best = n6;
     }
     if (!best) continue;
     const dx = best.x - px, dy = best.y - py, l = Math.hypot(dx, dy) || 1;
@@ -2328,8 +2376,8 @@ function outOfWalls(px, py, polys, gap = 2.5) {
 function nudge(px, py, segs, gap = 2.5) {
   let best = null;
   for (const s of segs) {
-    const n5 = nearest(px, py, s);
-    if (!best || n5.d < best.d) best = n5;
+    const n6 = nearest(px, py, s);
+    if (!best || n6.d < best.d) best = n6;
   }
   if (!best || best.d >= gap) return [px, py];
   let nx = px - best.x, ny = py - best.y, l = Math.hypot(nx, ny);
@@ -2417,8 +2465,8 @@ function bulbsOf(model) {
     let pts3 = (l.bulbs && l.bulbs.length ? l.bulbs : l.rail || []).filter((b) => Array.isArray(b));
     if (!pts3.length && Array.isArray(l.strip) && l.strip.length === 4) {
       const [x, y, w, h] = l.strip, along = w >= h;
-      const len3 = along ? w : h, n5 = Math.max(1, Math.round(len3 * k / 40));
-      pts3 = Array.from({ length: n5 }, (_, i) => along ? [x + (i + 0.5) * w / n5, y + h / 2] : [x + w / 2, y + (i + 0.5) * h / n5]);
+      const len3 = along ? w : h, n6 = Math.max(1, Math.round(len3 * k / 40));
+      pts3 = Array.from({ length: n6 }, (_, i) => along ? [x + (i + 0.5) * w / n6, y + h / 2] : [x + w / 2, y + (i + 0.5) * h / n6]);
     }
     const narrow = (a) => a > 0 && a < 360;
     const beamOf = (b) => {
@@ -2577,17 +2625,17 @@ function readingText(kind, v, locale = "en") {
     return v.state === "on" && p2 > 0 ? Math.round(p2) + "%" : "";
   }
   if (kind === "bin") {
-    const n6 = daysUntil(v);
-    if (n6 === null) return v.state;
-    return n6 <= 0 ? word(locale, "today") : n6 === 1 ? word(locale, "tomorrow") : word(locale, "in").replace("{n}", n6);
+    const n7 = daysUntil(v);
+    if (n7 === null) return v.state;
+    return n7 <= 0 ? word(locale, "today") : n7 === 1 ? word(locale, "tomorrow") : word(locale, "in").replace("{n}", n7);
   }
   if (kind === "weather" && v.entity_id && v.entity_id.startsWith("weather.")) {
     const t = v.attributes?.temperature;
     return (typeof t === "number" ? Math.round(t) + "\xB0 " : "") + word(locale, v.state);
   }
   const unit2 = v.attributes?.unit_of_measurement ? " " + v.attributes.unit_of_measurement : "";
-  const n5 = String(v.state).trim() === "" ? NaN : Number(v.state);
-  if (Number.isFinite(n5)) return n5.toLocaleString(locale, { maximumFractionDigits: Math.abs(n5) >= 100 ? 0 : 1, useGrouping: false }) + unit2;
+  const n6 = String(v.state).trim() === "" ? NaN : Number(v.state);
+  if (Number.isFinite(n6)) return n6.toLocaleString(locale, { maximumFractionDigits: Math.abs(n6) >= 100 ? 0 : 1, useGrouping: false }) + unit2;
   return word(locale, v.state) + unit2;
 }
 var DONE = ["finished", "finish", "complete", "completed", "end", "done"];
@@ -2922,9 +2970,9 @@ function windowRoom(w, roomAt) {
   const len3 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const normal = [-(b[1] - a[1]) / len3, (b[0] - a[0]) / len3];
   const tries = w.inward ? [w.inward] : [normal, [-normal[0], -normal[1]]];
-  for (const n5 of tries) {
+  for (const n6 of tries) {
     for (const step of [20, 35, 55]) {
-      const r = roomAt(mx + n5[0] * step, my + n5[1] * step);
+      const r = roomAt(mx + n6[0] * step, my + n6[1] * step);
       if (r) return r;
     }
   }
@@ -3060,7 +3108,7 @@ var W = {
   de: { now: "jetzt", tomorrow: "morgen", none: "nichts geplant" }
 };
 var word2 = (lang, k) => (W[String(lang).slice(0, 2)] || W.en)[k];
-var cut = (s, n5) => s.length > n5 ? s.slice(0, n5 - 1) + "\u2026" : s;
+var cut = (s, n6) => s.length > n6 ? s.slice(0, n6 - 1) + "\u2026" : s;
 function calendarLine(s, lang = "en", now = /* @__PURE__ */ new Date()) {
   if (!s || s.state === "unavailable" || s.state === "unknown") return "\u2014";
   const a = s.attributes || {};
@@ -3528,9 +3576,9 @@ function encodeGif(w, h, frames, pal, delay = 40) {
     bytes.push(8);
     const data = lzw(f);
     for (let i = 0; i < data.length; i += 255) {
-      const n5 = Math.min(255, data.length - i);
-      bytes.push(n5);
-      for (let k = 0; k < n5; k++) bytes.push(data[i + k]);
+      const n6 = Math.min(255, data.length - i);
+      bytes.push(n6);
+      for (let k = 0; k < n6; k++) bytes.push(data[i + k]);
     }
     bytes.push(0);
   }
@@ -3595,9 +3643,9 @@ function inwardOf(w, line2, roomAt) {
   if (w.inward) return w.inward;
   const [a, b] = line2;
   const len3 = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  const n5 = [-(b[1] - a[1]) / len3, (b[0] - a[0]) / len3];
+  const n6 = [-(b[1] - a[1]) / len3, (b[0] - a[0]) / len3];
   const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-  for (const s of [1, -1]) for (const step of [20, 35, 55]) if (roomAt(mx + s * n5[0] * step, my + s * n5[1] * step)) return [s * n5[0], s * n5[1]];
+  for (const s of [1, -1]) for (const step of [20, 35, 55]) if (roomAt(mx + s * n6[0] * step, my + s * n6[1] * step)) return [s * n6[0], s * n6[1]];
   return null;
 }
 function sunPatches(model, sun, { roomAt, offset = 0, cmPerSvg = 1 }) {
@@ -3620,17 +3668,17 @@ function sunPatches(model, sun, { roomAt, offset = 0, cmPerSvg = 1 }) {
         line2 = [a, b];
       }
     }
-    const n5 = inwardOf(w, line2, roomAt);
-    if (!n5) continue;
-    const room = roomAt((line2[0][0] + line2[1][0]) / 2 + n5[0] * 35, (line2[0][1] + line2[1][1]) / 2 + n5[1] * 35);
+    const n6 = inwardOf(w, line2, roomAt);
+    if (!n6) continue;
+    const room = roomAt((line2[0][0] + line2[1][0]) / 2 + n6[0] * 35, (line2[0][1] + line2[1][1]) / 2 + n6[1] * 35);
     if (!room) continue;
     const door = w.type === "hst" || /door|balcony|terrace|hst/i.test(w.id || "");
     const head2 = door ? 220 : 210, sill = door ? 0 : 85;
     const near2 = Math.min(1500, sill / tanE) / cmPerSvg, far = Math.min(1500, head2 / tanE) / cmPerSvg;
     if (far - near2 < 5) continue;
-    const t = delta * RAD, v = [n5[0] * Math.cos(t) - n5[1] * Math.sin(t), n5[0] * Math.sin(t) + n5[1] * Math.cos(t)];
+    const t = delta * RAD, v = [n6[0] * Math.cos(t) - n6[1] * Math.sin(t), n6[0] * Math.sin(t) + n6[1] * Math.cos(t)];
     const inner = (w.tick || 12) * 1;
-    const [p1, p2] = line2.map((p3) => [p3[0] + n5[0] * inner, p3[1] + n5[1] * inner]);
+    const [p1, p2] = line2.map((p3) => [p3[0] + n6[0] * inner, p3[1] + n6[1] * inner]);
     const at = (p3, d) => [p3[0] + v[0] * d, p3[1] + v[1] * d];
     out.push({ id: w.id, room, points: [at(p1, near2), at(p2, near2), at(p2, far), at(p1, far)], from: [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], dir: v, length: far });
   }
@@ -3661,7 +3709,7 @@ async function hasProxy(hass) {
     return false;
   }
 }
-var chunks = (list, n5) => Array.from({ length: Math.ceil(list.length / n5) }, (_, i) => list.slice(i * n5, i * n5 + n5));
+var chunks = (list, n6) => Array.from({ length: Math.ceil(list.length / n6) }, (_, i) => list.slice(i * n6, i * n6 + n6));
 function isNumericSensor(id, state) {
   if (!id.startsWith("sensor.")) return false;
   return !!(state && (state.attributes && state.attributes.unit_of_measurement || state.state !== "" && !isNaN(Number(state.state))));
@@ -3748,7 +3796,7 @@ function backCloses(key2, onBack) {
 // card/card.js
 var CARD_NAME = "living-floorplan-card";
 var OLD_CARD_NAME = "house-floorplan-card";
-var VERSION = "1.0.7";
+var VERSION = "1.0.8";
 var LOADED_FROM = (() => {
   try {
     return new URL(import.meta.url);
@@ -4120,6 +4168,7 @@ var SPEEDS = [0.5, 1, 2, 4];
 var speedLabel = (v) => v === 0.5 ? "\xBD\xD7" : v + "\xD7";
 var TOGGLE_DOMAINS = /* @__PURE__ */ new Set(["light", "switch", "fan", "input_boolean", "cover", "media_player", "humidifier"]);
 var TAP_TOGGLE = /* @__PURE__ */ new Set(["light", "cover"]);
+var lampSwitch = (svg, id) => id.startsWith("switch.") && !!(svg && svg.querySelector(`#lights .light[data-entity="${CSS.escape(id)}"]`));
 function coverTapWord(st) {
   if (st.state === "opening" || st.state === "closing") return "u_stopped";
   const p2 = st.attributes && st.attributes.current_position;
@@ -4277,6 +4326,19 @@ function coreRect(el) {
   }
   if (l === Infinity) return el.getBoundingClientRect();
   return { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t };
+}
+var MIN_HIT_PX = 12;
+function thickRect(r) {
+  const gx = Math.max(0, (MIN_HIT_PX - r.width) / 2), gy = Math.max(0, (MIN_HIT_PX - r.height) / 2);
+  if (!gx && !gy) return r;
+  return {
+    left: r.left - gx,
+    top: r.top - gy,
+    right: r.right + gx,
+    bottom: r.bottom + gy,
+    width: r.width + 2 * gx,
+    height: r.height + 2 * gy
+  };
 }
 function normalizeEntityActions(e) {
   const out = {};
@@ -4476,7 +4538,7 @@ var LivingFloorplanCard = class extends HTMLElement {
   .no-readings #room-climate { display: none; }
   #settings .sub { color: var(--fc-text2); margin-top: 2px; }
   /* hidden layers: invisible but still there to tap (a lamp that is off can be switched on) */
-  .no-idle-lights .light:not(.on), .no-idle-lights .light:not(.on) ~ .bulb-shared { opacity: 0; }
+  .no-idle-lights .light:not(.on):not([data-kind="christmas_tree"]), .no-idle-lights .light:not(.on) ~ .bulb-shared { opacity: 0; }
   .no-sensors .presence, .no-sensors .motion { opacity: 0; }
   .no-devices .icon-device:not(.alarm), .no-devices .appliance, .no-devices .tv, .no-devices .ac { opacity: 0; }
   .no-cameras .camera { display: none; }
@@ -4946,18 +5008,18 @@ var LivingFloorplanCard = class extends HTMLElement {
     const hits = (t) => {
       const r = t.getBoundingClientRect();
       if (!r.width) return 0;
-      let n5 = 0;
+      let n6 = 0;
       for (let i = 0; i <= 6; i++) for (let j = 0; j <= 2; j++) {
         const x = r.left + r.width * i / 6, y = r.top + r.height * (0.2 + 0.3 * j);
         for (const w of walls) {
           const m = w.getScreenCTM();
           if (m && w.isPointInFill(new DOMPoint(x, y).matrixTransform(m.inverse()))) {
-            n5++;
+            n6++;
             break;
           }
         }
       }
-      return n5;
+      return n6;
     };
     for (const t of texts) {
       if (t.dataset.fcX === void 0) {
@@ -5751,8 +5813,9 @@ var LivingFloorplanCard = class extends HTMLElement {
     let best = null;
     this._svg.querySelectorAll("[data-entity]").forEach((el) => {
       if (el.closest("#rooms")) return;
-      const r = coreRect(el);
+      let r = coreRect(el);
       if (!r.width && !r.height) return;
+      r = thickRect(r);
       const dx = Math.max(r.left - clientX, 0, clientX - r.right);
       const dy = Math.max(r.top - clientY, 0, clientY - r.bottom);
       const d = Math.hypot(dx, dy);
@@ -5816,7 +5879,7 @@ var LivingFloorplanCard = class extends HTMLElement {
       const st = this._hass.states[e];
       return st && st.attributes.friendly_name || e;
     });
-    const words = names.map((n5) => n5.split(/\s+/));
+    const words = names.map((n6) => n6.split(/\s+/));
     let k = 0;
     while (k < words[0].length && words.every((w) => k < w.length - 1 && w[k] === words[0][k])) k++;
     const labels = k ? words.map((w) => w.slice(k).join(" ")) : void 0;
@@ -5889,7 +5952,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     else if (this._fixtureOf(id)) {
       const [s, l] = this._fixtureOf(id);
       tap = [s, l].some((e) => this._hass.states[e] && this._hass.states[e].state === "on") ? t("g_off") : t("g_on");
-    } else if (TAP_TOGGLE.has(domain) && !inRack) tap = domain === "cover" ? t({ u_opening: "g_open", u_closing: "g_close", u_stopped: "g_stop" }[coverTapWord(st)]) : st.state === "on" ? t("g_off") : t("g_on");
+    } else if ((TAP_TOGGLE.has(domain) || lampSwitch(this._svg, id)) && !inRack) tap = domain === "cover" ? t({ u_opening: "g_open", u_closing: "g_close", u_stopped: "g_stop" }[coverTapWord(st)]) : st.state === "on" ? t("g_off") : t("g_on");
     return `${t("g_click")}: ${tap} \xB7 ${t("g_hold")}: ${holdWord}`;
   }
   _tipAt(x, y, overPanel) {
@@ -6025,7 +6088,7 @@ var LivingFloorplanCard = class extends HTMLElement {
       return true;
     }
     const inRack = this._svg && this._svg.querySelector(`.rack-item[data-entity="${CSS.escape(id)}"]`);
-    if (TAP_TOGGLE.has(domain) && this._hass.states[id] && !inRack) {
+    if ((TAP_TOGGLE.has(domain) || lampSwitch(this._svg, id)) && this._hass.states[id] && !inRack) {
       const now = Date.now();
       if (this._lastToggle && this._lastToggle.id === id && now - this._lastToggle.t < 400) return true;
       this._lastToggle = { id, t: now };
@@ -6706,14 +6769,14 @@ var LivingFloorplanCard = class extends HTMLElement {
       return true;
     });
     const now = Date.now();
-    const nudges = this._config.forgotten && this._hass ? this._floorsLowered.flatMap((f) => forgottenLights(f.sources, this._hass.states, now, this._config.forgotten.minutes).map((n5) => ({ ...n5, floor: f.id, fl: f }))) : [];
+    const nudges = this._config.forgotten && this._hass ? this._floorsLowered.flatMap((f) => forgottenLights(f.sources, this._hass.states, now, this._config.forgotten.minutes).map((n6) => ({ ...n6, floor: f.id, fl: f }))) : [];
     svg.querySelectorAll(".fc-forgotten").forEach((el) => el.classList.remove("fc-forgotten"));
-    for (const n5 of nudges) {
-      if ((n5.floor || null) !== (this._floor || null)) continue;
-      for (const id of n5.lights) svg.querySelectorAll(`.light[data-entity="${CSS.escape(id)}"]`).forEach((el) => el.classList.add("fc-forgotten"));
+    for (const n6 of nudges) {
+      if ((n6.floor || null) !== (this._floor || null)) continue;
+      for (const id of n6.lights) svg.querySelectorAll(`.light[data-entity="${CSS.escape(id)}"]`).forEach((el) => el.classList.add("fc-forgotten"));
     }
     const alarmKey = (this._floor || "") + "#" + flat.map((a) => a.entity + a.kind + a.room + (a.value !== void 0 ? Math.round(a.value) : "")).join("|");
-    const key2 = alarmKey + "#" + nudges.map((n5) => n5.room + n5.lights.join() + Math.floor((now - n5.since) / 3e5)).join("|");
+    const key2 = alarmKey + "#" + nudges.map((n6) => n6.room + n6.lights.join() + Math.floor((now - n6.since) / 3e5)).join("|");
     if (key2 !== this._bannerKey) box.innerHTML = "";
     for (const a of key2 !== this._bannerKey ? flat : []) {
       const fl = this._floorsLowered.find((f) => (f.id || null) === (a.floor || null));
@@ -6731,13 +6794,13 @@ var LivingFloorplanCard = class extends HTMLElement {
       });
       box.appendChild(b);
     }
-    for (const n5 of key2 !== this._bannerKey ? nudges : []) {
+    for (const n6 of key2 !== this._bannerKey ? nudges : []) {
       const b = document.createElement("button");
       b.className = "fc nudge";
       b.style.color = "#ffab40";
-      const room = (n5.fl.lowered.rooms.find((r) => r.id === n5.room) || {}).name || n5.room;
-      b.textContent = translate(this._lang(), "forgotten", { room, min: Math.round((now - n5.since) / 6e4) });
-      b.addEventListener("click", () => this._hass.callService("homeassistant", "turn_off", { entity_id: n5.lights }));
+      const room = (n6.fl.lowered.rooms.find((r) => r.id === n6.room) || {}).name || n6.room;
+      b.textContent = translate(this._lang(), "forgotten", { room, min: Math.round((now - n6.since) / 6e4) });
+      b.addEventListener("click", () => this._hass.callService("homeassistant", "turn_off", { entity_id: n6.lights }));
       box.appendChild(b);
     }
     this._bannerKey = key2;
@@ -7599,6 +7662,7 @@ export {
   normalizeEntityActions,
   safeIds,
   shouldTurn,
+  thickRect,
   translate,
   turnedViewBox,
   versionLabel
