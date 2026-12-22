@@ -33,6 +33,9 @@ export function style(N) {
     .xt-halo { opacity: 0; transition: opacity 0.4s ease; }
     .light.on .xt-light { fill: var(--xt, var(--lc-live, var(--lc-set, #ffcf73))); }
     .light.on .xt-halo { opacity: 0.35; }
+    /* fairy lights, icicles, a light curtain: the wire stays, its lights shine */
+    .ll-wire { stroke: #5b6a80; stroke-width: 0.6; stroke-linejoin: round; }
+    .ll-drop { stroke-width: 0.5; opacity: 0.8; }
     /* a chandelier: its arms light with either circuit, each bulb with its own circuit (the hub stays dark) */
     .chandelier .ch-arm { fill: none; stroke-width: 0.7; stroke-linecap: round; }
     .chandelier .ch-hub { stroke: none; }

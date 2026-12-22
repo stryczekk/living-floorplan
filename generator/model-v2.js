@@ -21,6 +21,7 @@
 
 export const CM_PER_SVG_DEFAULT = 30 / 17; // 17 SVG units = 30 cm (the original drawing)
 import { TREE_CM } from "./christmas-tree.js";
+import { LINE_LIGHTS } from "./line-lights.js";
 import { gardenPoints } from "./garden.js";
 import { faceAt, inset, faces } from "./rooms.js";
 
@@ -398,7 +399,7 @@ export function lowerV2(m) {
   v1.lights = m.lights.map((l) => l.type === "fixture"
     ? { ...l, at: P(l.at), circuits: l.circuits.map((c) => ({ ...c, r: S(c.r) })) }
     : { ...l, bulbs: l.bulbs && l.bulbs.map(bulb), rail: l.rail && l.rail.map(P), strip: l.strip && l.strip.map((v) => v * k),
-        glow_r: S(l.glow_r), size: l.kind === "christmas_tree" ? S(l.size || TREE_CM) : l.size, glows: beamGlows(l) });
+        glow_r: S(l.glow_r), cm: LINE_LIGHTS.includes(l.kind) ? k : undefined, size: l.kind === "christmas_tree" ? S(l.size || TREE_CM) : l.size, glows: beamGlows(l) });
   // what a motion / presence sensor covers: rays from it across its angle out to its range, each stopped by the
   // first wall, door or window it meets (doors count as closed, a passage is open; partitions let it through
   // when it "sees through partitions" -

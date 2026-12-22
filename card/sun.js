@@ -2,7 +2,37 @@
 // longitude and the time) and the patch of sunlight each sunlit window throws
 // on the floor, clipped to its room.
 
+import { FURNITURE_HEIGHT } from "../generator/furniture.js";
+
 const RAD = Math.PI / 180;
+
+// heights (cm) of the appliances and devices drawn at their size that stand tall
+const DEVICE_HEIGHT = { fridge: 185, fridge_sbs: 180, freezer: 170, wine_fridge: 85, washer: 85, dryer: 85, washdry: 85, dishwasher: 85, rack: 120, water_tank: 150 };
+
+// What stands on the floor and stops the sun: [{ points: its corners, height (cm) }]
+export function sunBlockers(model) {
+  const out = [];
+  for (const p of model.furniture || []) {
+    const h = p.height === undefined || p.height === null || p.height === "" ? FURNITURE_HEIGHT[p.kind] || 0 : Number(p.height);
+    if (!(h > 0) || !p.size || !p.at) continue;
+    const a = (p.rot || 0) * RAD, c = Math.cos(a), s = Math.sin(a), [w, d] = p.size;
+    // (a carried-over piece keeps its measured box: turned only by its own rot)
+    out.push({ height: h, points: [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, y]) => [p.at[0] + (x * c - y * s) / 2, p.at[1] + (x * s + y * c) / 2]) });
+  }
+  for (const v of model.devices || []) {
+    const h = (DEVICE_HEIGHT[v.kind] || 0) * (v.top ? 2 : 1);
+    if (h && v.hit) { const [x, y, w, d] = v.hit; out.push({ height: h, points: [[x, y], [x + w, y], [x + w, y + d], [x, y + d]] }); }
+  }
+  return out;
+}
+
+// The convex outline of a set of points (a footprint and the same one moved along the light: its shadow)
+export function hull(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => { const h = []; for (const q of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  return [...half(p), ...half([...p].reverse())];
+}
 
 // Sun position (the SunCalc formulas): azimuth in degrees from north,
 // clockwise; elevation in degrees above the horizon.
@@ -43,6 +73,7 @@ function inwardOf(w, line, roomAt) {
 export function sunPatches(model, sun, { roomAt, offset = 0, cmPerSvg = 1 }) {
   if (!sun || sun.elevation < 2) return [];
   const out = [];
+  const blockers = sunBlockers(model);
   const tanE = Math.tan(sun.elevation * RAD);
   for (const w of model.windows || []) {
     const face = facadeAngle(w.facade);
@@ -71,7 +102,13 @@ export function sunPatches(model, sun, { roomAt, offset = 0, cmPerSvg = 1 }) {
     const inner = (w.tick || 12) * 1;
     const [p1, p2] = line.map((p) => [p[0] + n[0] * inner, p[1] + n[1] * inner]);
     const at = (p, d) => [p[0] + v[0] * d, p[1] + v[1] * d];
-    out.push({ id: w.id, room, points: [at(p1, near), at(p2, near), at(p2, far), at(p1, far)], from: [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], dir: v, length: far });
+    // furniture in the way: its shadow on the floor, as long as it is tall (its own footprint included)
+    const patch = [at(p1, near), at(p2, near), at(p2, far), at(p1, far)];
+    const box = (q) => [Math.min(...q.map((x) => x[0])), Math.min(...q.map((x) => x[1])), Math.max(...q.map((x) => x[0])), Math.max(...q.map((x) => x[1]))];
+    const pb = box(patch);
+    const shadows = blockers.map((b) => { const d = Math.min(1500, b.height / tanE) / cmPerSvg; return hull([...b.points, ...b.points.map((q) => at(q, d))]); })
+      .filter((s) => { const q = box(s); return q[0] < pb[2] && q[2] > pb[0] && q[1] < pb[3] && q[3] > pb[1]; });
+    out.push({ id: w.id, room, shadows, points: [at(p1, near), at(p2, near), at(p2, far), at(p1, far)], from: [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], dir: v, length: far });
   }
   return out;
 }
@@ -89,7 +126,16 @@ export function sunLayer(patches, rooms) {
     if (!r) return;
     defs.push(`<clipPath id="fc-sun-c${i}"><polygon points="${r.points.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}"/></clipPath>`);
     // the blur inside the room's clip: soft at the light's own edges, sharp at the walls
-    paths.push(`<g clip-path="url(#fc-sun-c${i})"><polygon filter="url(#fc-sun-soft)" fill="#ffd98a" fill-opacity="0.3" points="${p.points.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}"/></g>`);
+    const poly = (pts, attrs) => `<polygon ${attrs} points="${pts.map((q) => f1(q[0]) + "," + f1(q[1])).join(" ")}"/>`;
+    const light = poly(p.points, 'fill="#ffd98a" fill-opacity="0.3"');
+    let body = light;
+    if (p.shadows && p.shadows.length) {
+      const xs = p.points.map((q) => q[0]), ys = p.points.map((q) => q[1]), x = Math.min(...xs) - 1, y = Math.min(...ys) - 1;
+      defs.push(`<mask id="fc-sun-m${i}" maskUnits="userSpaceOnUse" x="${f1(x)}" y="${f1(y)}" width="${f1(Math.max(...xs) - x + 1)}" height="${f1(Math.max(...ys) - y + 1)}">` +
+        poly(p.points, 'fill="#ffffff"') + p.shadows.map((s) => poly(s, 'fill="#000000"')).join("") + `</mask>`);
+      body = `<g mask="url(#fc-sun-m${i})">${light}</g>`;
+    }
+    paths.push(`<g clip-path="url(#fc-sun-c${i})"><g filter="url(#fc-sun-soft)">${body}</g></g>`);
   });
   return `<g id="fc-sun" pointer-events="none"><defs>${defs.join("")}</defs><g>${paths.join("")}</g></g>`;
 }

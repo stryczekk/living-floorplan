@@ -1186,6 +1186,28 @@ try:
     check("rail: a bulb dragged slides along it", rl[0]["bulbs"][0] == [470, 350], rl)
     key("Escape")
 
+    def pick_dev(kind):
+        ev(f"""(() => {{ for (const h of document.querySelectorAll('#tb-devices [data-group]:not(.open)')) {{
+            if (document.querySelector('[data-pick=dev][data-value={kind}]')) break; h.click(); }}
+            document.querySelector('[data-pick=dev][data-value={kind}]').click(); return 1; }})()""")
+    # 18f8j2. festive lights: a line corner by corner, on the house's outside / the room's inside, turned over with R
+    ev("""floorplanEditor.load(floorplanEditor.emptyModel(), ''); floorplanEditor.state.model.walls = [[0,0,1000,0],[1000,0,1000,800],[1000,800,0,800],[0,800,0,0]]
+        .map((q, i) => ({id: 'w' + i, a: [q[0], q[1]], b: [q[2], q[3]], type: 'exterior'})); floorplanEditor.state.model.rooms = [{id: 'r', name: 'R', at: [500, 400]}]; floorplanEditor.renderPanel(); window.__view = {...floorplanEditor.state.view}; floorplanEditor.state.view = {cx: 500, cy: 400, s: 0.5}; floorplanEditor.renderPanel(); 1""")
+    ll = lambda: json.loads(ev("JSON.stringify(floorplanEditor.model.lights)"))
+    key("d"); pick_dev("light_curtain"); click([300, 60]); click([700, 60]); key("Enter")
+    check("light curtain: a line of its own, no bulbs to click on, into the room", len(ll()) == 1 and ll()[0]["kind"] == "light_curtain" and ll()[0]["rail"] == [[300, 60], [700, 60]]
+          and ll()[0]["side"] == 1 and ll()[0]["room"] == "r" and ll()[0]["color"] == "cool" and "bulbs" not in ll()[0], ll())
+    pick_dev("icicles"); click([-60, -60]); click([1060, -60]); click([1060, 300]); key("Enter")
+    check("icicles: along two eaves, out of the house", ll()[1]["rail"] == [[-60, -60], [1060, -60], [1060, 300]] and ll()[1]["side"] == -1 and ll()[1]["outdoor"], ll())
+    check("festive lights drawn", ev("document.querySelectorAll('#plan .line-light .xt-dot').length") > 60)
+    key("r"); check("R turns them over", ll()[1]["side"] == 1, ll()[1]); key("r")
+    key("Escape"); key("v")
+    drag([500, 60], [500, 100])
+    check("taken anywhere along the line, moved whole", ll()[0]["rail"] == [[300, 100], [700, 100]], ll()[0])
+    setf("reach", "50"); check("their light's reach", ll()[0].get("reach") == 50, ll()[0])
+    key("Escape")
+    ev("floorplanEditor.state.view = window.__view; 1")
+
     # 18f8k. a spotlight: a narrow beam turned away from the wall; the round handle turns it (and a piece of furniture)
     ev("floorplanEditor.load(floorplanEditor.emptyModel(), ''); floorplanEditor.state.model.walls = [{id: 'n', a: [0, 0], b: [1000, 0], thickness: 20, type: 'interior'}]; floorplanEditor.renderPanel(); 1")
     key("d")

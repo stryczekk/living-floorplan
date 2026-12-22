@@ -83,7 +83,8 @@ open while it is cold outside (`cold`), and your own [`alerts`](configuration.md
 
 ## More
 
-- **Sun through the windows** (`sun`): the patch of sunlight each window throws on the floor, now or in time travel.
+- **Sun through the windows** (`sun`): the patch of sunlight each window throws on the floor, now or in time travel. Furniture
+  throws its shadow, as long as it is tall (*Height* in the editor; carried-over drawings have none until you set it).
 - **Trail of movement**: where motion and presence sensors fired in the last 30 minutes, joined in order.
 - **Lamps left on**: a lamp on for half an hour in a room whose sensors saw nobody blinks, with a *turn off* button.
 - **Live power** (`power`): a device's power by its mark, the house's total in a corner.

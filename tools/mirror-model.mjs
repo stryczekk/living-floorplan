@@ -33,6 +33,7 @@ export function mirrorModel(model) {
       if (l.at) l.at = pt(l.at);
       if (l.bulbs) l.bulbs = l.bulbs.map((b) => { const q = pt(b); if (typeof q[2] === "number") q[2] = ang(q[2]); return q; });
       if (l.rail) l.rail = l.rail.map(pt);
+      if (l.side) l.side = -l.side;
       if (l.strip) l.strip = box(l.strip);
       if (l.beam_dir !== undefined) l.beam_dir = ang(l.beam_dir);
     }

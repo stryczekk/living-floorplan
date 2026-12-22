@@ -246,3 +246,34 @@ test("a lamp's chosen white colours its lit symbol, a fixture's shared icon too"
   assert.doesNotMatch(svg, /id="b"[^>]*style=/);
   assert.match(svg, /\.light\.on \{ fill: var\(--lc-live, var\(--lc-set, #ffc300\)\)/);
 });
+
+import { linePoints, lineLight } from "../../generator/line-lights.js";
+test("festive lights: points along the line, all on its chosen side, round a corner too", () => {
+  const p = linePoints([[0, 0], [100, 0], [100, 100]], 20, 1);
+  assert.equal(p.length, 10);
+  assert.deepEqual(p[0].n.map((v) => v + 0), [0, 1]); assert.deepEqual(p[9].n.map((v) => v + 0), [-1, 0]);
+  assert.equal(linePoints([[0, 0], [100, 0]], 20, -1)[0].n[1], -1);
+  const svg = lineLight({ kind: "icicles", rail: [[0, 0], [130, 0]], side: 1 }, 1, false);
+  assert.equal((svg.match(/ll-drop/g) || []).length, 10); assert.ok(!svg.includes("--xt"));
+});
+test("festive lights: a curtain shines to its side only, fairy lights all round; reach in cm", () => {
+  const m = (kind, extra) => bulbsOf({ canvas: { cm_per_svg: 2 }, lights: [{ entity: "switch.x", kind, rail: [[0, 0], [100, 0]], side: 1, ...extra }] });
+  const c = m("light_curtain", { color: "cool", watts: 5 });
+  assert.equal(c.length, 5); assert.deepEqual(c[0].beam, { dir: 90, angle: 180 }); assert.equal(c[0].R, 45); assert.equal(c[0].watts, 1);
+  const f = m("fairy_lights", { reach: 40 });
+  assert.equal(f[0].beam, null); assert.equal(f[0].R, 20);
+});
+import { sunBlockers, sunLayer } from "../../card/sun.js";
+test("sun: a wardrobe stops it, its shadow as long as it is tall; a rug and a piece of no height do not", () => {
+  const roomAt = (x, y) => (y > 0 && y < 800 && x > 0 && x < 400 ? "r" : null);
+  const model = { windows: [{ id: "terrace-door", facade: "S", inward: [0, 1], line: [[100, 0], [200, 0]] }],
+    furniture: [{ kind: "wardrobe", at: [150, 100], size: [60, 60] }, { kind: "rug", at: [150, 200], size: [90, 90] }, { kind: "custom", at: [150, 90], size: [90, 90], svg: "<g/>" }] };
+  assert.equal(sunBlockers(model).length, 1);
+  const [p] = sunPatches(model, { azimuth: 180, elevation: 45 }, { roomAt, cmPerSvg: 1 });
+  assert.equal(p.shadows.length, 1);
+  const ys = p.shadows[0].map((q) => q[1]);
+  assert.ok(Math.abs(Math.min(...ys) - 70) < 0.01 && Math.abs(Math.max(...ys) - (130 + 220)) < 0.01, JSON.stringify(ys));
+  assert.match(sunLayer([p], [{ id: "r", points: [[0, 0], [400, 0], [400, 800], [0, 800]] }]), /<mask id="fc-sun-m0"/);
+  model.furniture = [{ kind: "wardrobe", at: [150, 100], size: [60, 60], height: 0 }];
+  assert.equal(sunPatches(model, { azimuth: 180, elevation: 45 }, { roomAt, cmPerSvg: 1 })[0].shadows.length, 0);
+});

@@ -15,7 +15,9 @@ import { SHAPES, CORNERS, shapeWalls } from "./shapes.js";
 import { OPENING_TYPES, WINDOW_KINDS, DOOR_KINDS, kindType, DEFAULT_WIDTH, DOOR_TYPES, GLAZED, frame, innerRange, fitOpening, makeOpening, retype, outsideOf, setCorner, cornerPair, cornerPartner, cornerRange, outerCornerAt, setCornerWidth, addCornerPair,
   shiftOpening, openingAt, sashes } from "./openings.js";
 import { faceAt, inset, area as polyArea, perimeter, pointInPolygon } from "../generator/rooms.js";
-import { DEVICE_GROUPS, TWO_POINT, makeDevice, anchor, handles, moveTo, resizeHit, onPolyline, stackTarget, rackTarget, uniqueId, RACK_KINDS, SHADE_KINDS, backDeviceToWall, wallSize, setWallSize, tvWidth, tvInches, hitHandles, dragHit } from "./devices.js";
+import { LINE_LIGHTS, isLineLight, LINE_REACH } from "../generator/line-lights.js";
+import { FURNITURE_HEIGHT } from "../generator/furniture.js";
+import { PATH_KINDS, placeLight, DEVICE_GROUPS, TWO_POINT, makeDevice, anchor, handles, moveTo, resizeHit, onPolyline, stackTarget, rackTarget, uniqueId, RACK_KINDS, SHADE_KINDS, backDeviceToWall, wallSize, setWallSize, tvWidth, tvInches, hitHandles, dragHit } from "./devices.js";
 import { MARKER_ICONS } from "../generator/notes.js";
 import { pickScale, barLength, pdfWithImage, EXPORT_CSS } from "./export.js";
 import { buildHouse } from "./wizard.js";
@@ -1924,11 +1926,24 @@ function selDevice() {
   const x = d && (S.model[d.list] || [])[d.i];
   return x ? { ...d, x } : null;
 }
+// festive lights taken by their line: they move whole from where they were grabbed
+function grabLine(dv, p) {
+  const l = dv.list === "lights" && S.model.lights[dv.i];
+  if (!isLineLight(l)) return false;
+  clearSel();
+  S.selDev = { list: "lights", i: dv.i, bulb: 0 };
+  S.drag = { kind: "railMove", start: p, base: JSON.parse(JSON.stringify(l)), before: snapshot(), moved: false };
+  renderPanel(); renderOverlay();
+  return true;
+}
 function deviceAt(p) {
   const r = 10 / S.view.s;
   let best = null, bd = r;
   for (const h of handles(S.model)) { const d = len(sub(p, h.p)); if (d <= bd) { best = h; bd = d; } }
   if (best) return best;
+  // anywhere along festive lights
+  const li = (S.model.lights || []).findIndex((l) => isLineLight(l) && len(sub(onPolyline(l.rail, p), p)) <= r);
+  if (li >= 0) return { list: "lights", i: li, bulb: 0, p: anchor("lights", S.model.lights[li]) };
   // anywhere on a Christmas tree
   const tree = (S.model.lights || []).findIndex((l) => l.kind === "christmas_tree" && len(sub(p, l.bulbs[0])) <= (l.size || 120) / 2);
   if (tree >= 0) return { list: "lights", i: tree, bulb: 0, p: anchor("lights", S.model.lights[tree]) };
@@ -1981,7 +1996,7 @@ function placeDevice(p, shift) {
     return;
   }
   // a rail: clicked corner by corner (L, U...); a click on the last corner, Enter or Esc finishes it
-  if (type === "rail") {
+  if (PATH_KINDS.includes(type)) {
     const pts = S.dev.pts || [];
     if (pts.length && len(sub(p, pts[pts.length - 1])) < MIN_LEN) { finishRail(); return; }
     pts.push(p); S.dev.pts = pts; S.dev.start = p;
@@ -2029,9 +2044,17 @@ function finishRail() {
   S.dev.pts = null; S.dev.start = null;
   if (pts.length < 2) { renderOverlay(); return; }
   const before = snapshot();
-  const { item } = makeDevice(S.model, "rail", pts[0], pts[1]);
-  item.rail = pts.map((q) => rp(q)); item.bulbs = [];
+  const festive = LINE_LIGHTS.includes(S.dev.type);
+  const { item } = makeDevice(S.model, festive ? S.dev.type : "rail", pts[0], pts[1]);
+  item.rail = pts.map((q) => rp(q)); if (!festive) item.bulbs = [];
   S.model.lights.push(item);
+  // festive lights are ready as drawn (no bulbs to click on)
+  if (festive) {
+    clearSel();
+    S.selDev = { list: "lights", i: S.model.lights.length - 1, bulb: 0 };
+    commit(before);
+    return;
+  }
   commit(before);
   const i = S.model.lights.length - 1;
   S.addBulb = i; S.selDev = { list: "lights", i, bulb: 0 };
@@ -2057,6 +2080,7 @@ function rotatable(sd) {
   if (!sd) return false;
   const x = sd.x;
   if (x.kind === "christmas_tree") return false; // round
+  if (isLineLight(x)) return true; // to its other side
   if (sd.list === "lights") return x.type === "fixture" ? !!x.at
     : x.kind === "strip" ? !!x.beam : !!(x.bulbs && x.bulbs.length);
   if (sd.list === "cameras") return true;
@@ -2074,7 +2098,8 @@ function rotateSelected(deg) {
 function turnItem(y, d, deg) {
   const turn = (a) => ((Math.round((a ?? 0) + deg) % 360) + 360) % 360;
   {
-    if (d.list === "lights" && y.type === "fixture") y.at = [y.at[0], y.at[1], turn(y.at[2])];
+    if (isLineLight(y)) y.side = y.side === -1 ? 1 : -1;
+    else if (d.list === "lights" && y.type === "fixture") y.at = [y.at[0], y.at[1], turn(y.at[2])];
     else if (d.list === "lights" && !(y.bulbs && y.bulbs.length)) { if (y.beam) y.beam_dir = turn(y.beam_dir); }
     else if (d.list === "lights") { const b = y.bulbs[d.bulb]; y.bulbs[d.bulb] = [b[0], b[1], turn(b[2]), ...b.slice(3)]; }
     else if (d.list === "notes") { const r = turn(y.rot); if (r) y.rot = r; else delete y.rot; }
@@ -2092,7 +2117,7 @@ function turnItem(y, d, deg) {
 // or - a washer / a dryer over the other one - that one with it on top. null when a click would not place one.
 function deviceGhost(p, shift = false) {
   const type = S.dev.type;
-  if (S.dev.start || TWO_POINT.includes(type) || type === "rail" || (S.addBulb !== null && S.addBulb !== undefined)) return null;
+  if (S.dev.start || TWO_POINT.includes(type) || (S.addBulb !== null && S.addBulb !== undefined)) return null;
   const rack = !shift && rackTarget(S.model, p, type);
   if (rack) return { rack: S.model.devices.indexOf(rack), kind: type };
   const under = !shift && stackTarget(S.model, p, type);
@@ -2154,6 +2179,7 @@ function whiteField(x, auto = t("white_auto")) {
     `<option value="${v}"${(x.color || "") === v ? " selected" : ""}>${v ? t("white_" + v) : auto}</option>`).join("");
   return `<div class="row"><span>${t("light_color")}</span><select data-df="color">${opts}</select></div>`;
 }
+const setReach = (y, v) => { if (Number(v) > 0) y.reach = Number(v); else delete y.reach; };
 const setWhite = (y, v) => { if (v) y.color = v; else delete y.color; };
 // the devices tool: what to place, in groups
 // --- furniture ------------------------------------------------------------------------------------------------
@@ -2442,6 +2468,7 @@ function furniturePanel(box, p) {
     ${custom ? `<div class="row"><span>${t("size")}</span><b>${fmt(p.size[0])} × ${fmt(p.size[1])} cm</b></div>`
       : `<div class="row"><span>${t("op_width")}</span><label><input id="fu-w" type="number" min="5" step="1" value="${r2(p.size[0])}"> cm</label></div>
          <div class="row"><span>${t("p_depth")}</span><label><input id="fu-d" type="number" min="5" step="1" value="${r2(p.size[1])}"> cm</label></div>`}
+    <div class="row" title="${t("height_hint")}"><span>${t("p_height")}</span><label><input id="fu-h" type="number" min="0" max="400" step="5" value="${p.height ?? ""}" placeholder="${FURNITURE_HEIGHT[p.kind] || 0}"> cm</label></div>
     <div class="row"><span>${t("rotation")}</span><label><input id="fu-rot" type="number" step="15" value="${p.rot || 0}"></label></div>
     <div class="row"><span>${t("turn")}</span><span class="turn"><button id="fu-ccw" title="Shift+R">↺ 90°</button><button id="fu-cw" title="R">↻ 90°</button></span></div>
     <div class="row"><span>${t("colour")}</span>${swatches("piece", p.color || "", true)}</div>
@@ -2462,6 +2489,7 @@ function furniturePanel(box, p) {
   });
   if ($("fu-lib")) $("fu-lib").addEventListener("click", () => setTimeout(() => S.tool === "furniture" && renderToolBody(), 0));
   if ($("fu-split")) $("fu-split").onclick = splitPiece;
+  if ($("fu-h")) $("fu-h").onchange = (e) => editPiece((q) => { if (e.target.value === "") delete q.height; else q.height = Math.max(0, Number(e.target.value)); });
   if ($("fu-w")) $("fu-w").onchange = (e) => editPiece((q) => { q.size = [Math.max(5, Number(e.target.value)), q.size[1]]; });
   if ($("fu-d")) $("fu-d").onchange = (e) => editPiece((q) => { q.size = [q.size[0], Math.max(5, Number(e.target.value))]; });
   $("fu-rot").onchange = (e) => editPiece((q) => { q.rot = ((Number(e.target.value) % 360) + 360) % 360; });
@@ -2478,7 +2506,7 @@ function devicePalette(box) {
     const open = S.palOpen.has(g);
     return `<button type="button" class="pal-h fold${open ? " open" : ""}" data-group="${g}">${t(g)}<span>${list.length}</span></button>` +
       (open ? tiles("dev", list.map((k) => ({ value: k, label: t("d_" + k), icon: devIcon(k) })), S.dev.type) : "");
-  }).join("") + `<div class="empty">${t(S.dev.type === "rail" ? "dev_hint_rail" : TWO_POINT.includes(S.dev.type) ? "dev_hint2" : "dev_hint")}</div>`;
+  }).join("") + `<div class="empty">${t(S.dev.type === "rail" ? "dev_hint_rail" : LINE_LIGHTS.includes(S.dev.type) ? "dev_hint_line" : TWO_POINT.includes(S.dev.type) ? "dev_hint2" : "dev_hint")}</div>`;
   box.querySelectorAll("[data-group]").forEach((h) => {
     h.onclick = () => { const g = h.dataset.group; S.palOpen.has(g) ? S.palOpen.delete(g) : S.palOpen.add(g); devicePalette(box); };
   });
@@ -2534,6 +2562,15 @@ function devicePanel(box) {
         `${nbf(0, 3)}${field(t("watts"), "w1", x.circuits[0].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}` +
         `${field(t("circuit_small"), "e2", x.circuits[1].entity)}` +
         `${nbf(1, 1)}${field(t("watts"), "w2", x.circuits[1].watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}${whiteField(x)}${where()}`;
+    } else if (L === "lights" && isLineLight(x)) {
+      sets.color = setWhite;
+      sets.reach = setReach;
+      sets.watts = (y, v) => { if (v === "") delete y.watts; else y.watts = Number(v); };
+      form = `<h3>${t("d_" + x.kind)}</h3>${id()}${ent()}
+        ${whiteField(x, t("tree_colourful"))}
+        ${field(t("light_reach"), "reach", x.reach ?? "", "number", `min="5" step="5" placeholder="${LINE_REACH[x.kind]}"`)}
+        ${field(t("watts"), "watts", x.watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}
+        <button id="dv-flip" title="R">${t("other_side")}</button>${where()}`;
     } else if (L === "lights" && x.kind === "christmas_tree") {
       sets.color = setWhite;
       sets.size = (y, v) => { y.size = Math.max(20, Math.min(1000, Number(v) || 120)); };
@@ -2547,6 +2584,7 @@ function devicePanel(box) {
       sets.color = setWhite;
       sets.glow_r = (y, v) => { if (v === "") delete y.glow_r; else y.glow_r = Number(v); };
       sets.watts = (y, v) => { if (v === "") delete y.watts; else y.watts = Number(v); };
+      sets.reach = setReach;
       sets.beam = setBeam; sets.beam_dir = (y, v) => { y.beam_dir = Number(v); };
       const n = (x.bulbs || []).length;
       const b = x.bulbs && x.bulbs[sd.bulb];
@@ -2567,6 +2605,7 @@ function devicePanel(box) {
         `<button data-bsplit="${i}" title="${t("split_bulb")}">⇱</button><button data-bdel="${i}" class="danger" title="${t("remove_bulb")}">✕</button></div>`).join("")}</div>` : "";
       form = `<h3>${t("d_" + x.kind)}</h3>${id()}${ent()}
         ${field(t("glow_r"), "glow_r", x.glow_r ?? "", "number", 'min="5" placeholder="auto"')}
+        ${field(t("light_reach"), "reach", x.reach ?? "", "number", 'min="5" step="5" placeholder="auto"')}
         ${n === 1 ? row(t("bulbs"), `<b>1</b>`) : ""}
         ${field(t("watts_all"), "watts", x.watts ?? "", "number", 'min="0" step="0.5" placeholder="W"')}
         ${whiteField(x)}
@@ -2692,6 +2731,7 @@ function devicePanel(box) {
     $("st-msg").textContent = t("add_bulb_on");
     renderPanel(); renderOverlay();
   };
+  if ($("dv-flip")) $("dv-flip").onclick = () => rotateSelected(90);
   if ($("dv-merge")) $("dv-merge").onclick = mergeLights;
   box.querySelectorAll("[data-bsel]").forEach((bt) => { bt.onclick = () => { S.selDev.bulb = Number(bt.dataset.bsel); renderPanel(); renderOverlay(); }; });
   box.querySelectorAll("[data-bdel]").forEach((bt) => { bt.onclick = () => {
@@ -3043,6 +3083,7 @@ overlay.addEventListener("pointerdown", (ev) => {
   if (S.tool === "devices" && !S.dev.start && !ev.shiftKey) {
     const dv = deviceAt(p);
     // (a washer / a dryer on the other one is put on top of it instead)
+    if (dv && grabLine(dv, p)) return;
     if (dv && !stackTarget(S.model, p, S.dev.type) && !rackTarget(S.model, p, S.dev.type)) {
       clearSel();
       S.selDev = { list: dv.list, i: dv.i, bulb: dv.bulb };
@@ -3073,7 +3114,7 @@ overlay.addEventListener("pointerdown", (ev) => {
     const r = 8 / S.view.s, rail = sdv.x.rail;
     const k = rail.findIndex((q) => len(sub(q, p)) <= r);
     if (k >= 0) { S.drag = { kind: "railPt", k, before: snapshot(), moved: false }; return; }
-    if (!deviceAt(p) && len(sub(onPolyline(rail, p), p)) <= r) {
+    if ((!deviceAt(p) || (isLineLight(sdv.x) && deviceAt(p).i === sdv.i && deviceAt(p).list === "lights")) && len(sub(onPolyline(rail, p), p)) <= r) {
       S.drag = { kind: "railMove", start: p, base: JSON.parse(JSON.stringify(sdv.x)), before: snapshot(), moved: false };
       return;
     }
@@ -3086,6 +3127,7 @@ overlay.addEventListener("pointerdown", (ev) => {
     renderPanel(); renderOverlay();
     return;
   }
+  if (dv0 && grabLine(dv0, p)) return;
   if (dv0) {
     clearSel();
     S.selDev = { list: dv0.list, i: dv0.i, bulb: dv0.bulb };
@@ -3283,10 +3325,11 @@ function pointerMove(ev) {
     } else {
       const dl = sub(ev.shiftKey ? p : snapGrid(p), snapGrid(d.start));
       l.rail = d.base.rail.map((q) => rp(add(q, dl)));
-      l.bulbs = d.base.bulbs.map((b) => [...rp(add(b, dl)), ...b.slice(2)]);
+      if (d.base.bulbs) l.bulbs = d.base.bulbs.map((b) => [...rp(add(b, dl)), ...b.slice(2)]);
     }
     // its bulbs stay on it
-    if (d.kind === "railPt") l.bulbs = l.bulbs.map((b) => onPolyline(l.rail, b));
+    if (d.kind === "railPt" && l.bulbs) l.bulbs = l.bulbs.map((b) => onPolyline(l.rail, b));
+    if (isLineLight(l)) placeLight(S.model, l);
     d.moved = true;
     renderPlan(); renderOverlay();
     return;
@@ -3470,7 +3513,7 @@ window.addEventListener("keydown", (ev) => {
   }
   if (k === "Escape" && S.tool === "furniture" && S.furnGhost) { setTool("select"); return; }
   if (k === "Escape" && S.tool === "devices" && S.addBulb !== null && S.addBulb !== undefined) { const i = S.addBulb; setTool("select"); S.selDev = { list: "lights", i, bulb: 0 }; $("st-msg").textContent = ""; renderPanel(); renderOverlay(); return; }
-  if ((k === "Enter" || k === "Escape") && S.tool === "devices" && S.dev.pts && S.dev.pts.length) { finishRail(); return; }
+  if ((k === "Enter" || k === "Escape") && S.tool === "devices" && S.dev.pts && S.dev.pts.length) { ev.preventDefault(); finishRail(); return; } // (not the palette tile still in focus too)
   if (k === "Escape" && S.tool === "devices" && S.dev.start) { S.dev.start = null; renderOverlay(); return; }
   if (k === "Escape" && S.tool === "divide" && S.div.start) { S.div.start = null; renderOverlay(); return; }
   if (k === "Escape" && ["shape", "opening", "rooms", "devices", "calibrate", "divide", "furniture"].includes(S.tool)) { setTool("select"); return; }

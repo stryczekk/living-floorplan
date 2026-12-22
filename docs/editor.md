@@ -38,7 +38,7 @@ can *stop the light* (a glass wall) or let it through.
 
 | Group | Kinds |
 |---|---|
-| Lights | ceiling, wall, night light, spotlight, track rail (any shape, bulbs along it), LED strip, **two-circuit chandelier**, pendant, floor / table / garden lamp, **Christmas tree** |
+| Lights | ceiling, wall, night light, spotlight, track rail (any shape, bulbs along it), LED strip, **two-circuit chandelier**, pendant, floor / table / garden lamp, **Christmas tree, fairy lights, icicle lights, light curtain** |
 | Sensors | presence, motion (with its field of view), temperature & humidity, smoke, CO, leak, gas, air quality, illuminance, vibration, button |
 | Security | camera (field of view, a second stream, the person sensor), doorbell, lock, gate, alarm panel, keypad, siren, NVR |
 | Climate | A/C, thermostat, TRV, radiator, floor heating, recuperator, boiler, heat pump, water tank, fireplace, fan, purifier, (de)humidifier |
@@ -59,12 +59,14 @@ can *stop the light* (a glass wall) or let it through.
 A **light is a circuit**: one entity, its bulbs where they are. Shift + click adds a bulb to the selected circuit;
 *Merge* joins lamps into one circuit, *Take out* splits a bulb off. Each bulb has its own direction and beam angle
 (spotlights, wall lights). `Power (W)` is used for energy and cost (the card's light map, Entity Insights).
-In the plan JSON a light may also carry `reach` (cm): how far its light goes on the card instead of its kind's default
-(e.g. icicle lights along the eaves that should light only a narrow band).
+*Light reach* (cm, JSON `reach`) sets how far a light goes on the card instead of its kind's default.
 A light may also carry `symbol: "dot"`: its bulbs drawn as small dots instead of the bulb icon (fairy lights, a Christmas
 tree), lit in the light's `color`.
 A **Christmas tree** is a light too: one entity (its smart plug or light), a diameter, its fairy lights colourful or in
 one white. They shine when the entity is on, a tap switches it; without an entity it is a decoration.
+**Fairy lights, icicle lights and a light curtain** are drawn along a line, corner by corner (round a terrace, along the
+eaves, across a window); Enter finishes. Icicles and a curtain hang and shine to one side of it: out of the house, into the
+room. R or *Other side* turns them over. Colourful or in one white, one entity, a tap switches them.
 *Light colour* (warm / neutral / cool white, JSON `color`) tints the card's light for lamps whose entity has no colour of
 its own (relays, plain switches), and the lamp's symbol when lit; a lamp reporting `rgb_color` or a colour temperature
 keeps its own (the symbol follows it too).

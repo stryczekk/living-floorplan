@@ -23,6 +23,7 @@ import { lowerV2, floorModel, floorIndex } from "./model-v2.js";
 import { notesLayer } from "./notes.js";
 import { gardenDefs, gardenLayer } from "./garden.js";
 import { christmasTree, TREE_CM } from "./christmas-tree.js";
+import { isLineLight, lineLight, linePoints } from "./line-lights.js";
 
 export const GENERATOR_VERSION = 1;
 
@@ -405,7 +406,9 @@ function light(l, clipOf, upright) {
   const lines = [head];
   // default glows: one per bulb; an LED strip without bulbs glows from its middle
   const R = l.glow_r || g.r; // glow_r: this light's own radius instead of its kind's
-  const glows = l.glows || (bulbs.length ? bulbs.map((b) => ({ at: b, r: R }))
+  const line = isLineLight(l), cm = l.cm || 1 / 1.75;
+  const glows = l.glows || (line ? linePoints(l.rail, 60 * cm, l.side).map((q) => ({ at: q.p, r: l.glow_r || 45 * cm }))
+    : bulbs.length ? bulbs.map((b) => ({ at: b, r: R }))
     : l.strip ? [{ at: [l.strip[0] + l.strip[2] / 2, l.strip[1] + l.strip[3] / 2], r: R }] : []);
   // a glow with its own clip too: the light's beam (e.g. a wall light lights only its side)
   lines.push(`      <g class="glows"${clipAttr2(clip)}>`);
@@ -414,7 +417,8 @@ function light(l, clipOf, upright) {
     else lines.push("        " + glowCircle(gl.at, gl.r || R, g.fill));
   }
   lines.push(`      </g>`);
-  if (l.rail) lines.push(`      <polyline class="rail" points="${pts(l.rail)}" fill="none"/>`);
+  if (line) lines.push("      " + lineLight(l, cm, !symbolWhite(l.color)));
+  else if (l.rail) lines.push(`      <polyline class="rail" points="${pts(l.rail)}" fill="none"/>`);
   if (l.strip) {
     const [x, y, sw, sh] = l.strip;
     lines.push(`      <rect class="led" x="${n(x)}" y="${n(y)}" width="${n(sw)}" height="${n(sh)}" rx="0.3"/>`);

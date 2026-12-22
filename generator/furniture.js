@@ -49,6 +49,19 @@ export const FURNITURE_SIZE = {
   stairs_straight: [100, 300], stairs_l: [200, 260], stairs_u: [220, 260], stairs_spiral: [160, 160], attic_ladder: [60, 120],
 };
 
+// How tall a piece is (cm): the shadow it throws in the sun on the card. Not listed: flat, hung high, or see-through.
+export const FURNITURE_HEIGHT = {
+  bed: 55, bed_single: 55, nightstand: 50, wardrobe: 220, sliding_wardrobe: 240, dresser: 85, vanity: 75, bench: 45,
+  crib: 90, changing_table: 95, bunk_bed: 160, toy_box: 45, kids_table: 50, high_chair: 95,
+  bathtub: 60, corner_bath: 60, wc: 42, bidet: 40, sink: 85, double_sink: 85, washer: 85,
+  counter: 90, kitchen_sink: 90, cooktop: 90, fridge: 185, tall_unit: 220, dishwasher: 85, island: 90, bar_stool: 70,
+  sofa: 80, armchair: 85, ottoman: 42, coffee_table: 42, tv_unit: 50, sideboard: 80, fireplace: 120, plant: 100, piano: 120,
+  table: 75, oval_table: 75, round_table: 75, chair: 85, dining_bench: 45,
+  desk: 75, office_chair: 100, bookcase: 200, filing_cabinet: 120, printer: 40,
+  shoe_cabinet: 110, coat_rack: 180, hall_bench: 45,
+  boiler: 150, tank: 150, heat_pump: 80, rack: 120, shelf: 180, cabinet: 180, box: 50,
+};
+
 import { pieceFill } from "./floors.js";
 
 const n = (v) => Number(v.toFixed(2)).toString();

@@ -8,10 +8,11 @@ import { wallThickness } from "../generator/model-v2.js";
 import { faceAt, inset, pointInPolygon } from "../generator/rooms.js";
 import { ICON_KINDS } from "../generator/icons.js";
 import { TREE_CM } from "../generator/christmas-tree.js";
+import { LINE_LIGHTS, isLineLight } from "../generator/line-lights.js";
 
 // palette: what the devices tool can place, in groups
 export const DEVICE_GROUPS = {
-  g_lights: ["ceiling", "wall", "night", "spot", "rail", "strip", "fixture", "pendant", "floor_lamp", "table_lamp", "garden_lamp", "christmas_tree"],
+  g_lights: ["ceiling", "wall", "night", "spot", "rail", "strip", "fixture", "pendant", "floor_lamp", "table_lamp", "garden_lamp", "christmas_tree", ...LINE_LIGHTS],
   g_sensors: ["presence", "motion", "climate", "smoke", "co", "leak", "gas", "air", "lux", "vibration", "button"],
   g_security: ["camera", "doorbell", "lock", "gate", "alarm_panel", "keypad", "siren", "nvr"],
   g_climate: ["ac", "thermostat", "trv", "radiator", "floor_heating", "recuperator", "boiler", "heat_pump", "water_tank", "fireplace",
@@ -42,9 +43,11 @@ export const RACK_KINDS = ["router", "net_switch", "nas", "zigbee", "nvr", "ups"
 // lamps with a shade (seen from above) or a post: bulbs like a ceiling light
 export const SHADE_KINDS = ["pendant", "floor_lamp", "table_lamp", "garden_lamp"];
 // placed with two clicks (start and end)
-export const TWO_POINT = ["rail", "strip", "arrow"];
+export const TWO_POINT = ["rail", "strip", "arrow", ...LINE_LIGHTS];
+// ... or corner by corner
+export const PATH_KINDS = ["rail", ...LINE_LIGHTS];
 // light kinds
-export const LIGHT_KINDS = ["ceiling", "wall", "night", "spot", "rail", "strip", "pendant", "floor_lamp", "table_lamp", "garden_lamp", "christmas_tree"];
+export const LIGHT_KINDS = ["ceiling", "wall", "night", "spot", "rail", "strip", "pendant", "floor_lamp", "table_lamp", "garden_lamp", "christmas_tree", ...LINE_LIGHTS];
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
@@ -141,9 +144,21 @@ export function backDeviceToWall(m, d, p, reach = 80, flush = Infinity) {
   return true;
 }
 
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+// Which side festive lights hang on: a curtain into the room, icicles out of the house, else away from the nearest wall.
+export function lineSide(m, kind, path) {
+  const [a, b] = path, L = len(sub(b, a)) || 1, c = mid(a, b), n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+  const at = (s) => [c[0] + n[0] * s * 45, c[1] + n[1] * s * 45];
+  const inA = !!roomOf(m, at(1)), inB = !!roomOf(m, at(-1));
+  if (inA !== inB) return (kind === "icicles") === inA ? -1 : 1;
+  const w = nearestWall(m, c, 200);
+  return w && w.n[0] * n[0] + w.n[1] * n[1] < 0 ? -1 : 1;
+}
+
 // Room / outdoor of a light after it moved.
-function placeLight(m, l) {
-  const p = (l.bulbs && l.bulbs[0]) || (l.at) || (l.strip && [l.strip[0] + l.strip[2] / 2, l.strip[1] + l.strip[3] / 2]);
+// (also after the line of a rail or festive lights changed)
+export function placeLight(m, l) {
+  const p = (l.bulbs && l.bulbs[0]) || (l.at) || (l.strip && [l.strip[0] + l.strip[2] / 2, l.strip[1] + l.strip[3] / 2]) || (l.rail && l.rail.length > 1 && mid(l.rail[0], l.rail[1]));
   const room = p && roomOf(m, p);
   if (room) { l.room = room; delete l.outdoor; } else { delete l.room; if ((m.rooms || []).length) l.outdoor = true; }
 }
@@ -168,6 +183,13 @@ export function makeDevice(m, type, p, q = null, { free = false, flush = Infinit
   if (type === "christmas_tree") {
     // a tree with its fairy lights: one entity (a plug or a light), its diameter in cm
     const l = { id: uniqueId(m, "christmas-tree"), entity: "", kind: type, bulbs: [p], size: TREE_CM };
+    placeLight(m, l);
+    return { list: "lights", item: l };
+  }
+  if (LINE_LIGHTS.includes(type)) {
+    // fairy lights start colourful, icicles and a curtain in cool white
+    const rail = [p, rp(q)];
+    const l = { id: uniqueId(m, "light"), entity: "", kind: type, rail, side: lineSide(m, type, rail), ...(type === "fairy_lights" ? {} : { color: "cool" }) };
     placeLight(m, l);
     return { list: "lights", item: l };
   }
@@ -313,6 +335,7 @@ export function moveTo(m, list, x, p, bulb = 0) {
       x.bulbs[bulb] = [...(x.rail && x.rail.length > 1 ? onPolyline(x.rail, p) : p), ...old.slice(2)];
       if (x.kind === "wall" || x.kind === "night") { const rot = wallRotation(m, p); if (rot !== null) x.bulbs[bulb] = [...p, rot]; }
     } else if (x.strip) { x.strip = [r2(x.strip[0] + d[0]), r2(x.strip[1] + d[1]), x.strip[2], x.strip[3]]; }
+    else if (isLineLight(x)) x.rail = x.rail.map(shift);
     if (x.glows) x.glows = x.glows.map((g) => ({ ...g, at: shift(g.at) }));
     placeLight(m, x);
     return;

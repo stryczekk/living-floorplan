@@ -4,6 +4,8 @@
 // Everything here works in plan (SVG) units on the lowered model (generator
 // model-v2 lowerV2), so the polygons sit in the same group as the drawing.
 
+import { isLineLight, linePoints, LINE_REACH } from "../generator/line-lights.js";
+
 const EPS = 1e-4;
 
 // Light reach per fixture kind, in cm (converted with canvas.cm_per_svg).
@@ -187,6 +189,14 @@ export function bulbsOf(model) {
       continue;
     }
     if (!l.entity) continue;
+    if (isLineLight(l)) {
+      // festive lights along a line: a point about every 40 cm; icicles and a curtain shine to their own side only
+      const R = (Number(l.reach) > 0 ? Number(l.reach) : LINE_REACH[l.kind]) / k;
+      const all = linePoints(l.rail, 40 / k, l.side === -1 ? -1 : 1);
+      for (const { p, n } of all) out.push({ entity: l.entity, kind: l.kind, x: p[0], y: p[1], R, watts: Number(l.watts) > 0 ? Number(l.watts) / all.length : null,
+        beam: l.kind === "fairy_lights" ? null : { dir: (Math.atan2(n[1], n[0]) * 180) / Math.PI, angle: 180 }, color: whiteOf(l.color) });
+      continue;
+    }
     let pts = (l.bulbs && l.bulbs.length ? l.bulbs : l.rail || []).filter((b) => Array.isArray(b));
     if (!pts.length && Array.isArray(l.strip) && l.strip.length === 4) {
       // an LED strip [x, y, w, h]: points along its long side, about every 40 cm
