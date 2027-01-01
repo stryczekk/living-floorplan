@@ -38,7 +38,7 @@ Pick the wall type (exterior, load-bearing, partition) and the thickness in *Wal
 - **Windows** (O) and **Doors** (B): click a wall where it goes. Windows with one or more panes, sliding, balcony doors,
   corner windows; doors single, double, sliding, pocket, garage, gates, passages. Give a window its **cover** and its
   **contact sensor**, a door its contact - the card then knows when it is open (and a closed door stops the light).
-- **Rooms** (F) appear by themselves once the walls close a space: click one to name it. An open-plan space is split by
+- **Rooms** (P) appear by themselves once the walls close a space: click one to name it. An open-plan space is split by
   a **Divide** line (L). The area is shown as you go.
 
 ## 4. Lights and devices

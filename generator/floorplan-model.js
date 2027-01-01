@@ -173,7 +173,7 @@ export function generateSvg(model, { furniture = "", names = null, floor = null 
   const ambient = (d) => d.type === "tv" || d.type === "climate_unit";
   for (const d of (model.devices || []).filter(ambient)) w(device(d, clipOf, textRot));
   for (const l of model.lights) w(l.type === "fixture" ? fixture(l, clipOf, textRot) : light(l, clipOf, textRot));
-  for (const d of (model.devices || []).filter((d) => !ambient(d))) w(device(d, clipOf, textRot));
+  for (const d of (model.devices || []).filter((d) => !ambient(d))) w(device(d, clipOf, textRot, (model.furniture || []).length ? model.furniture : furniture));
   w(`  </g>`);
 
   // --- room labels (hidden; the card can show them) ----------------------------
@@ -482,7 +482,15 @@ function hitRect([x, y, w, h]) {
   return `<rect class="${N.hitArea}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"/>`;
 }
 
-function device(d, clipOf, upright = 0) {
+// An appliance of no particular kind ("Other") placed over a piece of furniture of about its size (a machine
+// drawn as furniture) only lends it its state; on its own, or on a counter, it is drawn as a plain unit.
+function overOwnPiece(d, furniture) {
+  const [x, y, w, h] = d.hit;
+  return (Array.isArray(furniture) ? furniture : []).some((p) => p.at && p.size && p.size[0] * p.size[1] <= 2.5 * w * h
+    && p.at[0] >= x && p.at[0] <= x + w && p.at[1] >= y && p.at[1] <= y + h);
+}
+
+function device(d, clipOf, upright = 0, furniture = null) {
   const cls = { presence: N.presence, appliance: N.appliance, climate_unit: N.ac, tv: "tv", motion: N.motion, icon: N.iconDevice, skylight: "skylight" }[d.type];
   if (!cls) throw new Error("unknown device type " + d.type);
   const clip = clipOf(d.room);
@@ -496,7 +504,8 @@ function device(d, clipOf, upright = 0) {
   // a TV / an A/C drawn from above as the thing itself, facing its front (beam_dir: 0 up, clockwise; 180 by
   // default): a TV a slim panel with its screen towards the room and its mount behind, an A/C a rounded
   // wall unit with the louvres of its air outlet along the front
-  const shaped = d.type === "tv" || d.type === "climate_unit" || (d.type === "appliance" && d.kind) || (d.type === "icon" && d.hit);
+  const plain = d.type === "appliance" && !d.kind && !!d.hit && !d.icon && !(furniture && typeof furniture === "string") && !overOwnPiece(d, furniture);
+  const shaped = d.type === "tv" || d.type === "climate_unit" || (d.type === "appliance" && (d.kind || plain)) || (d.type === "icon" && d.hit);
   if (d.hit && shaped) {
     const [x, y, w, h] = d.hit, a = (((Math.round((d.beam_dir ?? 180) / 90) * 90) % 360) + 360) % 360;
     const side = a % 180 === 0, W = side ? w : h, D = side ? h : w;          // along the wall, from the wall out
@@ -634,6 +643,9 @@ function device(d, clipOf, upright = 0) {
         g.push(ln(X0 + W * 0.25, Y0 + D * 0.2, -X0 - W * 0.25, Y0 + D * 0.2, "unit-line"));
       } else if (k === "media") {
         g.push(cs(0, D * 0.12, m0 * 0.28, "unit-door"), cs(0, D * 0.12, m0 * 0.1, "unit-glass"), cs(0, Y0 + D * 0.2, m0 * 0.08, "unit-knob"));
+      } else if (plain) {
+        // no particular kind: a power mark
+        g.push(cs(0, 0, m0 * 0.2, "unit-door"), ln(0, -m0 * 0.3, 0, -m0 * 0.08, "unit-line"));
       } else {
         g.push(cs(0, 0, m0 * 0.25, "unit-door"));
       }

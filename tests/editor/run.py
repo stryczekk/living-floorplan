@@ -785,6 +785,22 @@ try:
     drag([500, 260], [400, 360])
     m1 = json.loads(ev("JSON.stringify(floorplanEditor.model.furniture[0].at)"))
     check("furniture: a drag moves the piece", abs(m1[0] - 400) < 1 and abs(m1[1] - 340) < 1, m1)
+    # outside the house (no wall that way): a car placed, selected and dragged like any piece
+    n0, v0 = ev("floorplanEditor.model.furniture.length"), ev("JSON.stringify(floorplanEditor.state.view)")
+    for p in ([1500, 500], [600, 1300]):
+        key("f")
+        ev("""(() => { for (const h of document.querySelectorAll('#tb-furniture [data-fgroup]:not(.open)')) {
+            if (document.querySelector('[data-pick=furn][data-value=car]')) break; h.click(); }
+            document.querySelector('[data-pick=furn][data-value=car]').click(); return 1; })()""")
+        ev(f"floorplanEditor.state.view = {{...floorplanEditor.state.view, cx: {p[0]}, cy: {p[1]}}}; floorplanEditor.renderPanel(); 1")
+        click(p)
+    cars = json.loads(ev("JSON.stringify(floorplanEditor.model.furniture.filter((f) => f.kind === 'car'))"))
+    check("furniture: a car stands outside the house", len(cars) == 2 and not any(c.get("room") for c in cars), cars)
+    drag([600, 1300], [700, 1300])
+    cars = json.loads(ev("JSON.stringify(floorplanEditor.model.furniture.filter((f) => f.kind === 'car').map((f) => f.at))"))
+    check("furniture: and moves there", len(cars) == 2 and abs(cars[1][0] - 700) < 15, cars)
+    ev(f"floorplanEditor.model.furniture.length = {n0}; floorplanEditor.setTool('select'); floorplanEditor.state.view = {v0}; floorplanEditor.renderPanel(); 1"); key("Escape"); time.sleep(0.2)
+    click(m1)                              # the bed selected again
     # the east side's handle: 40 cm wider, the west side stays
     f0 = json.loads(ev("JSON.stringify(floorplanEditor.model.furniture[0])"))
     drag([f0["at"][0] + 80, f0["at"][1]], [f0["at"][0] + 120, f0["at"][1]])

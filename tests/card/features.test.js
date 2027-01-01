@@ -211,3 +211,16 @@ test("summary: a chandelier is one light, an entity counts once, the middle temp
   assert.equal(summaryValue("covers", [], st), null);
   assert.equal(isActive("covers", it.covers[0], { "cover.w": s("closed") }), false);
 });
+
+test("an appliance of no particular kind is drawn, unless it stands for a piece of furniture", async () => {
+  const { generateSvg } = await import("../../generator/floorplan-model.js");
+  const svg = (furniture) => generateSvg({ version: 2, canvas: { cm_per_svg: 1, rotate: 0 }, wall_types: { exterior: 40 }, rooms: [], lights: [],
+    walls: [{ id: "w1", a: [0, 0], b: [400, 0], type: "exterior" }],
+    devices: [{ id: "x", type: "appliance", entity: "switch.x", hit: [100, 100, 60, 60], glow: { at: [130, 130], r: 75 } }],
+    ...(furniture ? { furniture } : {}) });
+  const piece = (kind, size) => [{ id: "p", kind, at: [130, 130], size, rot: 0 }];
+  assert.match(svg(), /class="unit-body"/);
+  assert.match(svg([]), /class="unit-body"/);
+  assert.match(svg(piece("counter", [240, 60])), /class="unit-body"/); // on a counter
+  assert.doesNotMatch(svg(piece("washer", [60, 60])), /class="unit-body"/); // the washer is the drawing
+});

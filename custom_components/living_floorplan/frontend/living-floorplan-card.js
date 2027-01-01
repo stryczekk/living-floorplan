@@ -1825,7 +1825,7 @@ ${gardenDefs(model.garden, kcm)}
   const ambient = (d) => d.type === "tv" || d.type === "climate_unit";
   for (const d of (model.devices || []).filter(ambient)) w(device(d, clipOf, textRot));
   for (const l of model.lights) w(l.type === "fixture" ? fixture(l, clipOf, textRot) : light(l, clipOf, textRot));
-  for (const d of (model.devices || []).filter((d2) => !ambient(d2))) w(device(d, clipOf, textRot));
+  for (const d of (model.devices || []).filter((d2) => !ambient(d2))) w(device(d, clipOf, textRot, (model.furniture || []).length ? model.furniture : furniture));
   w(`  </g>`);
   w(`  <g id="room-labels" display="none" fill="#8ea1ba" font-family="system-ui, sans-serif"
      font-size="13" text-anchor="middle" dominant-baseline="middle"
@@ -2089,7 +2089,11 @@ function chandelier(f, smallAt, rot) {
 function hitRect([x, y, w, h]) {
   return `<rect class="${N.hitArea}" x="${n6(x)}" y="${n6(y)}" width="${n6(w)}" height="${n6(h)}"/>`;
 }
-function device(d, clipOf, upright = 0) {
+function overOwnPiece(d, furniture) {
+  const [x, y, w, h] = d.hit;
+  return (Array.isArray(furniture) ? furniture : []).some((p2) => p2.at && p2.size && p2.size[0] * p2.size[1] <= 2.5 * w * h && p2.at[0] >= x && p2.at[0] <= x + w && p2.at[1] >= y && p2.at[1] <= y + h);
+}
+function device(d, clipOf, upright = 0, furniture = null) {
   const cls = { presence: N.presence, appliance: N.appliance, climate_unit: N.ac, tv: "tv", motion: N.motion, icon: N.iconDevice, skylight: "skylight" }[d.type];
   if (!cls) throw new Error("unknown device type " + d.type);
   const clip = clipOf(d.room);
@@ -2098,7 +2102,8 @@ function device(d, clipOf, upright = 0) {
   const L = [`    <g id="${d.id}" data-entity="${esc3(d.entity)}" class="${cls}"${extra}>`];
   let topGroup = "", rackRows = null;
   if (d.hit) L.push("      " + hitRect(d.hit));
-  const shaped = d.type === "tv" || d.type === "climate_unit" || d.type === "appliance" && d.kind || d.type === "icon" && d.hit;
+  const plain = d.type === "appliance" && !d.kind && !!d.hit && !d.icon && !(furniture && typeof furniture === "string") && !overOwnPiece(d, furniture);
+  const shaped = d.type === "tv" || d.type === "climate_unit" || d.type === "appliance" && (d.kind || plain) || d.type === "icon" && d.hit;
   if (d.hit && shaped) {
     const [x, y, w, h] = d.hit, a = (Math.round((d.beam_dir ?? 180) / 90) * 90 % 360 + 360) % 360;
     const side = a % 180 === 0, W2 = side ? w : h, D = side ? h : w;
@@ -2214,6 +2219,8 @@ function device(d, clipOf, upright = 0) {
         g.push(ln(X0 + W2 * 0.25, Y0 + D * 0.2, -X0 - W2 * 0.25, Y0 + D * 0.2, "unit-line"));
       } else if (k === "media") {
         g.push(cs(0, D * 0.12, m0 * 0.28, "unit-door"), cs(0, D * 0.12, m0 * 0.1, "unit-glass"), cs(0, Y0 + D * 0.2, m0 * 0.08, "unit-knob"));
+      } else if (plain) {
+        g.push(cs(0, 0, m0 * 0.2, "unit-door"), ln(0, -m0 * 0.3, 0, -m0 * 0.08, "unit-line"));
       } else {
         g.push(cs(0, 0, m0 * 0.25, "unit-door"));
       }
@@ -4041,7 +4048,7 @@ function backCloses(key2, onBack) {
 // card/card.js
 var CARD_NAME = "living-floorplan-card";
 var OLD_CARD_NAME = "house-floorplan-card";
-var VERSION = "1.0.12";
+var VERSION = "1.0.13";
 var LOADED_FROM = (() => {
   try {
     return new URL(import.meta.url);

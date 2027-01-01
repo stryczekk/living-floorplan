@@ -1068,7 +1068,7 @@ function boxGaps(b, exclude = new Set()) {
   const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, hw = (b[2] - b[0]) / 2, hh = (b[3] - b[1]) / 2;
   for (const [k, d] of [["r", [1, 0]], ["l", [-1, 0]], ["d", [0, 1]], ["u", [0, -1]]]) {
     const horiz = d[0] !== 0, half = horiz ? hw : hh, across = horiz ? hh : hw;
-    let gap = Infinity, line = null;
+    let gap = Infinity, line = [cx, cy]; // no wall that way (outside the house): from the middle
     for (const f of [0, -0.8, 0.8]) {
       const p = horiz ? [cx, cy + f * across] : [cx + f * across, cy];
       const g = rayHit(p, d, edges) - half;
