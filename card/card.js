@@ -21,6 +21,7 @@ import { isMotion } from "./trail.js";
 import { normalizeWidgets, widgetText } from "./widgets.js";
 import { MAP_KINDS, AVERAGE_KINDS, roomIndex, roomSources, liveValues, hoursValues, energyValues, lightWatts, mapLayers, signalLayers,
   periodRange, statsValue, roomAverages, diffValues, signalLevel } from "./maps.js";
+import { convertTemperature, unitOf } from "./temperature.js";
 import { normalizeAlerts, activeAlerts, ALARM_KINDS, windowRoom } from "./alerts.js";
 import { normalizeRules, ruleEffects, powerText, powerWatts } from "./rules.js";
 import { makePalette, indexer, encodeGif } from "./gif.js";
@@ -34,7 +35,7 @@ import { backCloses } from "./back.js";
 export const CARD_NAME = "living-floorplan-card";
 // the card's name until 28.10.2026: dashboards made with it keep working
 export const OLD_CARD_NAME = "house-floorplan-card";
-export const VERSION = "1.0.10";
+export const VERSION = "1.0.11";
 // the address Home Assistant loaded the card from: its ?v= tells which copy a browser runs
 const LOADED_FROM = (() => { try { return new URL(import.meta.url); } catch (e) { return null; } })();
 export function versionLabel(url = LOADED_FROM) {
@@ -554,7 +555,7 @@ export class LivingFloorplanCard extends HTMLElement {
       // sun through the windows; off by default. { offset: degrees the house is turned from its facades }
       sun: config.sun ? { offset: Number((config.sun && config.sun.offset) || 0) || 0 } : null,
       cold: config.cold && typeof config.cold.outside === "string"
-        ? { outside: config.cold.outside, below: Number(config.cold.below) > -50 ? Number(config.cold.below) : 12 } : null,
+        ? { outside: config.cold.outside, below: config.cold.below !== undefined && config.cold.below !== null && Number(config.cold.below) > -50 ? Number(config.cold.below) : null } : null,
       // a camera that sees someone opens its picture: "kiosk" (default: in tablet mode), "always", "never"
       cameraPopup: config.camera_popup === true || config.camera_popup === "always" ? "always"
         : config.camera_popup === false || config.camera_popup === "never" ? "never" : "kiosk",
@@ -3428,6 +3429,11 @@ export class LivingFloorplanCard extends HTMLElement {
     this._drawMap();
   }
 
+  // °C or °F, as set in Home Assistant.
+  _temperatureUnit() {
+    return (this._hass && this._hass.config && this._hass.config.unit_system && this._hass.config.unit_system.temperature) || "°C";
+  }
+
   // Values per room of a map for [start, end].
   async _mapValues(kind, [start, end], { lights = true } = {}) {
     const sources = this._sources || {};
@@ -3435,7 +3441,8 @@ export class LivingFloorplanCard extends HTMLElement {
     if (AVERAGE_KINDS.includes(kind)) {
       const ids = [...new Set(Object.values(sources).flatMap((x) => x[kind] || []))];
       const st = await this._stats(ids, start, end, "mean");
-      return roomAverages(sources, kind, (id) => (st[id] === undefined ? null : st[id]));
+      return roomAverages(sources, kind, (id) => (st[id] === undefined ? null
+        : kind === "temperature" ? convertTemperature(st[id], unitOf(this._hass.states[id]), this._temperatureUnit()) : st[id]));
     }
     if (kind === "energy") {
       // meters (long-term statistics: any period), and the lights where their history reaches
@@ -3626,7 +3633,7 @@ export class LivingFloorplanCard extends HTMLElement {
     const now = this._period() === "now";
     const delta = !!this._compare && !now;
     if (values === undefined) {
-      if (now) values = this._hass ? liveValues(kind, this._sources, this._hass.states) : {};
+      if (now) values = this._hass ? liveValues(kind, this._sources, this._hass.states, this._temperatureUnit()) : {};
       else values = this._mapCache && this._mapCache.key === this._mapKey() ? this._mapCache.values : null;
     }
     const title = this._mapLabel(kind) + (now ? "" : " · " + this._periodLabel(this._period())) + (delta ? " · " + translate(lang, "vs_before") : "");
@@ -3637,7 +3644,7 @@ export class LivingFloorplanCard extends HTMLElement {
       : kind === "light_energy" || kind === "energy" ? (v) => (this._config.price ? money(v * this._config.price) : num(v, Math.abs(v) < 10 ? 2 : 1) + " kWh")
       : (v) => translate(lang, "hours", { n: num(v, Math.abs(v) < 10 ? 1 : 0) });
     const format = delta ? (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + base(Math.abs(v)) : base;
-    const layers = mapLayers(this._rooms, values, kind, { format, angle, paint: this._paintFn(), delta });
+    const layers = mapLayers(this._rooms, values, kind, { format, angle, paint: this._paintFn(), delta, unit: this._temperatureUnit() });
     place(layers);
     const stops = layers.stops;
     const lo = stops[0][0], hi = stops[stops.length - 1][0];

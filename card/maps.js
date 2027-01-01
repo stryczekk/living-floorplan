@@ -3,6 +3,8 @@
 // and of the meters in each room, the signal of the radio devices. Any period
 // can be compared with the one before it.
 
+import { convertTemperature, fromCelsius, unitOf } from "./temperature.js";
+
 export const MAP_KINDS = ["live", "temperature", "humidity", "light_hours", "presence_hours", "light_energy", "energy", "signal"];
 // maps drawn from history (hours or energy over the last days)
 export const HISTORY_KINDS = ["light_hours", "presence_hours", "light_energy", "energy"];
@@ -118,7 +120,7 @@ export function roomSources(model, roomAt) {
   return by;
 }
 
-// Colour stops per kind: [value, colour].
+// Colour stops per kind: [value, colour]; temperatures in °C (scaleFor turns them into the unit shown).
 export const SCALES = {
   temperature: [[17, "#3b78c9"], [20.5, "#43a047"], [23, "#fb8c00"], [25.5, "#e53935"]],
   humidity: [[30, "#fb8c00"], [45, "#43a047"], [60, "#3b78c9"], [75, "#5e35b1"]],
@@ -144,8 +146,9 @@ export function colorAt(stops, v) {
 }
 
 // Hours scales stretch to the busiest room: 1 = a trace, the maximum = full colour.
-export function scaleFor(kind, max) {
+export function scaleFor(kind, max, unit = "") {
   const s = SCALES[kind];
+  if (kind === "temperature") return s.map(([v, c]) => [fromCelsius(v, unit), c]);
   if (kind === "light_hours" || kind === "presence_hours") return [s[0], s[1], [Math.max(2, max), s[2][1]]];
   if (kind === "light_energy" || kind === "energy") return [s[0], s[1], [Math.max(0.05, max), s[2][1]]];
   return s;
@@ -153,11 +156,14 @@ export function scaleFor(kind, max) {
 
 const numeric = (s) => (s && s.state !== "" && s.state !== "unavailable" && s.state !== "unknown" && !isNaN(Number(s.state)) ? Number(s.state) : null);
 
-// The value per room for a live kind: the average of its sensors.
-export function liveValues(kind, sources, states) {
+// The value per room for a live kind: the average of its sensors (temperatures in `unit`).
+export function liveValues(kind, sources, states, unit = "") {
   const out = {};
   for (const [room, src] of Object.entries(sources)) {
-    const vals = (src[kind] || []).map((id) => numeric(states[id])).filter((v) => v !== null);
+    const vals = (src[kind] || []).map((id) => {
+      const v = numeric(states[id]);
+      return v === null || kind !== "temperature" ? v : convertTemperature(v, unitOf(states[id]), unit);
+    }).filter((v) => v !== null);
     if (vals.length) out[room] = vals.reduce((a, b) => a + b, 0) / vals.length;
   }
   return out;
@@ -246,10 +252,10 @@ const f1 = (v) => Math.round(v * 10) / 10;
 
 // The fill of the rooms (goes over the floor, under the furniture) and the values
 // (on top), as two SVG strings. `angle` keeps the texts upright.
-export function mapLayers(rooms, values, kind, { format, angle = 0, paint = (c) => c, delta = false }) {
+export function mapLayers(rooms, values, kind, { format, angle = 0, paint = (c) => c, delta = false, unit = "" }) {
   const vals = Object.values(values);
   const spread = Math.max(1e-6, ...vals.map((v) => Math.abs(v)));
-  const base = delta ? SCALES.delta.map(([v, c]) => [v * spread, c]) : scaleFor(kind, vals.length ? Math.max(...vals) : 0);
+  const base = delta ? SCALES.delta.map(([v, c]) => [v * spread, c]) : scaleFor(kind, vals.length ? Math.max(...vals) : 0, unit);
   const stops = base.map(([v, c]) => [v, paint(c)]);
   const fills = [], texts = [];
   for (const r of rooms) {

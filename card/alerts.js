@@ -1,6 +1,8 @@
 // Alerts on the plan: the room pulses - smoke, CO and leak detectors, windows
 // open in the cold, and any entity listed under `alerts` in the card config.
 
+import { fromCelsius, unitOf } from "./temperature.js";
+
 export const ALARM_KINDS = ["smoke", "co", "leak", "gas", "siren"];
 const ON = new Set(["on", "detected", "open", "true", "problem", "wet", "alarm", "triggered"]);
 const isOn = (s) => !!s && ON.has(String(s.state).toLowerCase());
@@ -49,7 +51,8 @@ export function windowRoom(w, roomAt) {
 }
 
 // Active alerts on one floor: [{ entity, room, color, kind, text? }].
-// `roomAt(x, y)` finds the room of a point; `cold` = { outside, below } or null.
+// `roomAt(x, y)` finds the room of a point; `cold` = { outside, below } or null; `below` is in the
+// outside sensor's unit, null = 12 °C.
 export function activeAlerts(model, states, { roomAt, rules = [], cold = null, entityRoom = () => null }) {
   const out = [];
   for (const d of model.devices || []) {
@@ -58,7 +61,8 @@ export function activeAlerts(model, states, { roomAt, rules = [], cold = null, e
   }
   if (cold && cold.outside) {
     const t = num(states[cold.outside]);
-    if (t !== null && t < cold.below) {
+    const below = typeof cold.below === "number" ? cold.below : fromCelsius(12, unitOf(states[cold.outside]));
+    if (t !== null && t < below) {
       for (const w of model.windows || []) {
         for (const c of w.contacts || []) {
           if (!c || !isOn(states[c])) continue;

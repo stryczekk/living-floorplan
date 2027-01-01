@@ -129,6 +129,16 @@ function fakeHass(mode, lang = "en") {
     } };
 }
 
+// the same house in a home set to Fahrenheit
+function inFahrenheit(hass) {
+  const states = {};
+  for (const [id, s] of Object.entries(hass.states)) {
+    const c = s.attributes.unit_of_measurement === "°C";
+    states[id] = c ? { ...s, state: (Number(s.state) * 1.8 + 32).toFixed(2), last_updated: "F", attributes: { ...s.attributes, unit_of_measurement: "°F" } } : s;
+  }
+  return { ...hass, states, config: { ...hass.config, unit_system: { temperature: "°F" } } };
+}
+
 async function mount(config, hass, width) {
   const el = document.createElement("living-floorplan-card");
   if (width) el.style.width = width + "px";
@@ -194,7 +204,7 @@ if (shot) {
     await tick(400);
   } else {
   const el = await mount({ light: shot === "glow" ? "glow" : "realistic", floor: shot === "upstairs" ? "first-floor" : null,
-    rotate: shot === "phone" ? "auto" : 0, map: maps[shot], room_heating: shot === "heating", doors: shot === "night" || shot === "phone" ? "open" : undefined }, fakeHass(mode, P.get("lang") || "en"), shot === "phone" ? null : 1000);
+    rotate: shot === "phone" ? "auto" : 0, map: maps[shot], room_heating: shot === "heating", doors: shot === "night" || shot === "phone" ? "open" : undefined }, (P.get("unit") === "F" ? inFahrenheit : (h) => h)(fakeHass(mode, P.get("lang") || "en")), shot === "phone" ? null : 1000);
   await tick(400);
   void el;
   }
@@ -513,6 +523,17 @@ if (shot) {
     // issue #1: the colour bar spans the legend, like the values under it (the period chips make the legend wider)
     const lg = sr.getElementById("legend"), bw = lg.querySelector(".bar").getBoundingClientRect().width, ew = lg.querySelector(".ends").getBoundingClientRect().width;
     check("legend: the colour bar is as wide as its values", bw >= 150 && Math.abs(bw - ew) < 2, bw + " / " + ew);
+  }
+  {
+    // the same rooms in °F: other numbers, the same colours
+    const fills = () => [...sr.querySelectorAll("#fc-map polygon")].map((p) => p.getAttribute("fill"));
+    const hc = el._hass, inC = fills();
+    el.hass = inFahrenheit(hc); await tick(200);
+    const inF = fills(), ends = [...sr.querySelectorAll("#legend .ends span")].map((x) => x.textContent).join(" ");
+    const near = (a, b) => [1, 3, 5].every((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) <= 2);
+    check("temperature map in °F: the colours of °C", inF.length === inC.length && inF.every((c, i) => near(c, inC[i])), inC.join(" ") + " / " + inF.join(" "));
+    check("temperature map in °F: the legend too", ends === "62.6° 77.9°", ends);
+    el.hass = hc; await tick(200);
   }
   await pick(el, 3);
   await tick(300);

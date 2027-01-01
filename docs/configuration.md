@@ -136,7 +136,7 @@ floor: first-floor                 # open on this floor
 | `price` | - | a kWh, for the light energy map |
 | `power`, `power_total`, `power_min` | auto, -, `2` | live power: by each device (`false` hides it; `{ <entity>: <sensor or list> }` by hand), the house's meter for the corner, the watts below which a device shows nothing; a hold hands the meter to Entity Insights (a chart of the power and energy) |
 | `alerts` | - | `[{ entity, state? \| above? \| below?, room?, color?, name? }]` |
-| `cold` | - | `{ outside: <sensor>, below: 12 }` - open windows in the cold |
+| `cold` | - | `{ outside: <sensor>, below: 12 }` - open windows in the cold; `below` in the sensor's own unit (°C or °F), left out: 12 °C / 54 °F |
 | `rules` | - | `[{ entity, state? \| above? \| below?, attribute?, for?, color?, blink?, room?, target? }]` |
 | `forgotten` | `{ minutes: 30 }` | a lamp on this long in a room whose sensors saw nobody as long; `false` - off |
 | `room_heating` | `true` | rooms tinted while their thermostat / TRV heats (also the plan's own heating tints); each viewer can switch it in ⚙ |

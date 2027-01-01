@@ -3,6 +3,7 @@
 // (editor/live.js) and extended: brightness, the light field, alarms.
 
 import { NAMES } from "../generator/names.js";
+import { toCelsius, unitOf } from "./temperature.js";
 
 const N = NAMES;
 const OFF = ["off", "standby", "unavailable", "unknown", "idle", "paused", "none", "closed", "locked", "clear", "0"];
@@ -10,7 +11,7 @@ const isOn = (s) => !!s && !OFF.includes(String(s.state).toLowerCase());
 const num = (s) => (s && s.state !== "" && !isNaN(Number(s.state)) ? Number(s.state) : null);
 const fmt = (v, d, locale) => v.toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
 
-// colour scales for rooms tinted by a value: [value, colour] stops
+// colour scales for rooms tinted by a value: [value, colour] stops; temperatures in °C
 const SCALES = {
   temperature: [[16, "#26324a"], [20, "#1e2836"], [23, "#33302a"], [27, "#3d2626"]],
   humidity: [[30, "#36301f"], [45, "#1e2836"], [60, "#1f2f3d"], [75, "#1d3347"]],
@@ -268,7 +269,7 @@ export function applyStates(svg, states, locale = "en", paint = (c) => c) {
     if (!s) return;
     if (kind === "heating") set(el, N.isHeating, climateAction(s) === "heating" || (s.state === "on" && !s.attributes?.hvac_action));
     else if (kind === "presence" || kind === "state") set(el, N.isOccupied, isOn(s));
-    else if (SCALES[kind] && num(s) !== null) el.style.fill = scale(SCALES[kind].map(([v, c]) => [v, paint(c)]), num(s));
+    else if (SCALES[kind] && num(s) !== null) el.style.fill = scale(SCALES[kind].map(([v, c]) => [v, paint(c)]), kind === "temperature" ? toCelsius(num(s), unitOf(s)) : num(s));
   });
 }
 

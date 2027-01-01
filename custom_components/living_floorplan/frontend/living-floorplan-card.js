@@ -2628,6 +2628,13 @@ function lightLayer(model, { closedDoors = /* @__PURE__ */ new Set(), idPrefix =
   return `<g id="light-field" pointer-events="none">${body}</g>`;
 }
 
+// card/temperature.js
+var isF = (unit2) => /^°?\s*F$/i.test(String(unit2 || "").trim());
+var unitOf = (s) => s && s.attributes && s.attributes.unit_of_measurement || "";
+var toCelsius = (v, unit2) => isF(unit2) ? (v - 32) * 5 / 9 : v;
+var fromCelsius = (v, unit2) => isF(unit2) ? v * 9 / 5 + 32 : v;
+var convertTemperature = (v, from, to) => !from || !to || isF(from) === isF(to) ? v : fromCelsius(toCelsius(v, from), to);
+
 // card/live.js
 var N2 = NAMES;
 var OFF = ["off", "standby", "unavailable", "unknown", "idle", "paused", "none", "closed", "locked", "clear", "0"];
@@ -2912,7 +2919,7 @@ function applyStates(svg, states, locale = "en", paint = (c) => c) {
     if (!s) return;
     if (kind === "heating") set(el, N2.isHeating, climateAction(s) === "heating" || s.state === "on" && !s.attributes?.hvac_action);
     else if (kind === "presence" || kind === "state") set(el, N2.isOccupied, isOn(s));
-    else if (SCALES[kind] && num(s) !== null) el.style.fill = scale(SCALES[kind].map(([v, c]) => [v, paint(c)]), num(s));
+    else if (SCALES[kind] && num(s) !== null) el.style.fill = scale(SCALES[kind].map(([v, c]) => [v, paint(c)]), kind === "temperature" ? toCelsius(num(s), unitOf(s)) : num(s));
   });
 }
 
@@ -3109,7 +3116,8 @@ function activeAlerts(model, states, { roomAt, rules = [], cold = null, entityRo
   }
   if (cold && cold.outside) {
     const t = num2(states[cold.outside]);
-    if (t !== null && t < cold.below) {
+    const below = typeof cold.below === "number" ? cold.below : fromCelsius(12, unitOf(states[cold.outside]));
+    if (t !== null && t < below) {
       for (const w of model.windows || []) {
         for (const c of w.contacts || []) {
           if (!c || !isOn2(states[c])) continue;
@@ -3390,17 +3398,21 @@ function colorAt(stops, v) {
   }
   return stops[stops.length - 1][1];
 }
-function scaleFor(kind, max) {
+function scaleFor(kind, max, unit2 = "") {
   const s = SCALES2[kind];
+  if (kind === "temperature") return s.map(([v, c]) => [fromCelsius(v, unit2), c]);
   if (kind === "light_hours" || kind === "presence_hours") return [s[0], s[1], [Math.max(2, max), s[2][1]]];
   if (kind === "light_energy" || kind === "energy") return [s[0], s[1], [Math.max(0.05, max), s[2][1]]];
   return s;
 }
 var numeric = (s) => s && s.state !== "" && s.state !== "unavailable" && s.state !== "unknown" && !isNaN(Number(s.state)) ? Number(s.state) : null;
-function liveValues(kind, sources, states) {
+function liveValues(kind, sources, states, unit2 = "") {
   const out = {};
   for (const [room, src] of Object.entries(sources)) {
-    const vals = (src[kind] || []).map((id) => numeric(states[id])).filter((v) => v !== null);
+    const vals = (src[kind] || []).map((id) => {
+      const v = numeric(states[id]);
+      return v === null || kind !== "temperature" ? v : convertTemperature(v, unitOf(states[id]), unit2);
+    }).filter((v) => v !== null);
     if (vals.length) out[room] = vals.reduce((a, b) => a + b, 0) / vals.length;
   }
   return out;
@@ -3470,10 +3482,10 @@ function energyValues(sources, history2, start, end, watts2, levels = {}) {
 }
 var esc4 = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 var f12 = (v) => Math.round(v * 10) / 10;
-function mapLayers(rooms, values, kind, { format, angle = 0, paint = (c) => c, delta = false }) {
+function mapLayers(rooms, values, kind, { format, angle = 0, paint = (c) => c, delta = false, unit: unit2 = "" }) {
   const vals = Object.values(values);
   const spread = Math.max(1e-6, ...vals.map((v) => Math.abs(v)));
-  const base = delta ? SCALES2.delta.map(([v, c]) => [v * spread, c]) : scaleFor(kind, vals.length ? Math.max(...vals) : 0);
+  const base = delta ? SCALES2.delta.map(([v, c]) => [v * spread, c]) : scaleFor(kind, vals.length ? Math.max(...vals) : 0, unit2);
   const stops = base.map(([v, c]) => [v, paint(c)]);
   const fills = [], texts = [];
   for (const r of rooms) {
@@ -4029,7 +4041,7 @@ function backCloses(key2, onBack) {
 // card/card.js
 var CARD_NAME = "living-floorplan-card";
 var OLD_CARD_NAME = "house-floorplan-card";
-var VERSION = "1.0.10";
+var VERSION = "1.0.11";
 var LOADED_FROM = (() => {
   try {
     return new URL(import.meta.url);
@@ -4684,7 +4696,7 @@ var LivingFloorplanCard = class extends HTMLElement {
       trailMs: (Number(config.trail_minutes) > 0 ? Math.min(240, Number(config.trail_minutes)) : 30) * 6e4,
       // sun through the windows; off by default. { offset: degrees the house is turned from its facades }
       sun: config.sun ? { offset: Number(config.sun && config.sun.offset || 0) || 0 } : null,
-      cold: config.cold && typeof config.cold.outside === "string" ? { outside: config.cold.outside, below: Number(config.cold.below) > -50 ? Number(config.cold.below) : 12 } : null,
+      cold: config.cold && typeof config.cold.outside === "string" ? { outside: config.cold.outside, below: config.cold.below !== void 0 && config.cold.below !== null && Number(config.cold.below) > -50 ? Number(config.cold.below) : null } : null,
       // a camera that sees someone opens its picture: "kiosk" (default: in tablet mode), "always", "never"
       cameraPopup: config.camera_popup === true || config.camera_popup === "always" ? "always" : config.camera_popup === false || config.camera_popup === "never" ? "never" : "kiosk",
       popupSeconds: Number(config.camera_popup_seconds) > 0 ? Number(config.camera_popup_seconds) : 30,
@@ -7701,6 +7713,10 @@ var LivingFloorplanCard = class extends HTMLElement {
     }
     this._drawMap();
   }
+  // °C or °F, as set in Home Assistant.
+  _temperatureUnit() {
+    return this._hass && this._hass.config && this._hass.config.unit_system && this._hass.config.unit_system.temperature || "\xB0C";
+  }
   // Values per room of a map for [start, end].
   async _mapValues(kind, [start, end], { lights = true } = {}) {
     const sources = this._sources || {};
@@ -7708,7 +7724,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     if (AVERAGE_KINDS.includes(kind)) {
       const ids = [...new Set(Object.values(sources).flatMap((x) => x[kind] || []))];
       const st = await this._stats(ids, start, end, "mean");
-      return roomAverages(sources, kind, (id) => st[id] === void 0 ? null : st[id]);
+      return roomAverages(sources, kind, (id) => st[id] === void 0 ? null : kind === "temperature" ? convertTemperature(st[id], unitOf(this._hass.states[id]), this._temperatureUnit()) : st[id]);
     }
     if (kind === "energy") {
       const out = {};
@@ -7930,7 +7946,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     const now = this._period() === "now";
     const delta = !!this._compare && !now;
     if (values === void 0) {
-      if (now) values = this._hass ? liveValues(kind, this._sources, this._hass.states) : {};
+      if (now) values = this._hass ? liveValues(kind, this._sources, this._hass.states, this._temperatureUnit()) : {};
       else values = this._mapCache && this._mapCache.key === this._mapKey() ? this._mapCache.values : null;
     }
     const title = this._mapLabel(kind) + (now ? "" : " \xB7 " + this._periodLabel(this._period())) + (delta ? " \xB7 " + translate(lang, "vs_before") : "");
@@ -7950,7 +7966,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     };
     const base = kind === "temperature" ? (v) => num3(v, 1) + "\xB0" : kind === "humidity" ? (v) => num3(v, 0) + "%" : kind === "light_energy" || kind === "energy" ? (v) => this._config.price ? money(v * this._config.price) : num3(v, Math.abs(v) < 10 ? 2 : 1) + " kWh" : (v) => translate(lang, "hours", { n: num3(v, Math.abs(v) < 10 ? 1 : 0) });
     const format = delta ? (v) => (v > 0 ? "+" : v < 0 ? "\u2212" : "\xB1") + base(Math.abs(v)) : base;
-    const layers = mapLayers(this._rooms, values, kind, { format, angle, paint: this._paintFn(), delta });
+    const layers = mapLayers(this._rooms, values, kind, { format, angle, paint: this._paintFn(), delta, unit: this._temperatureUnit() });
     place(layers);
     const stops = layers.stops;
     const lo = stops[0][0], hi = stops[stops.length - 1][0];
