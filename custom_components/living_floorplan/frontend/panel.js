@@ -1,5 +1,5 @@
 // card/panel.js
-var PANEL_BUILD = true ? "1.0.11 \xB7 01.01, 15:51" : "dev";
+var PANEL_BUILD = true ? "1.0.12 \xB7 01.01, 20:32" : "dev";
 var LivingFloorplanPanel = class extends HTMLElement {
   set hass(h) {
     this._hass = h;

@@ -167,7 +167,10 @@ main.has-sel #panel { display: block; animation: panel-in 0.18s ease; }
 
 /* underlay image (calibrated, editor only) */
 #underlay { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; max-width: none; }
-#stage.has-underlay #plan #rooms { opacity: 0.35; }
+/* the plan over it lets it through (--plan-op: the slider); the floor slab under the rooms would cover it whole */
+#stage.has-underlay #plan #slab { display: none; }
+#stage.has-underlay #plan #rooms { opacity: calc(var(--plan-op, 0.6) * 0.6); }
+#stage.has-underlay #plan :is(#walls-exterior, #walls-interior, #fireplace-nook, #furniture, #garden) { opacity: var(--plan-op, 0.6); }
 #stage.tool-calibrate #overlay { cursor: crosshair; }
 /* Home Assistant */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }
@@ -2836,7 +2839,7 @@ polyline.ov-sketch.live { fill: none; }
     }
   ]
 };
-window.FLOORPLAN_BUILD = "1.0.11 · 01.01, 15:51";</script>
+window.FLOORPLAN_BUILD = "1.0.12 · 01.01, 20:32";</script>
 <script type="module">
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -6069,7 +6072,8 @@ var STRINGS = {
     underlay_t: "An image to draw over (a photo or a scan of a plan)",
     underlay_none: "No image yet.",
     underlay_del: "Remove the image",
-    opacity: "Opacity",
+    opacity: "Image opacity",
+    plan_opacity: "Plan opacity",
     underlay_big: "The image is too big to keep in this browser - it will be gone after a reload.",
     cal_dist: "Known distance",
     cal_hint: "Drag to move the image. To scale it, click two points a known distance apart (e.g. the ends of a wall).",
@@ -6761,7 +6765,8 @@ var STRINGS = {
     underlay_t: "Obraz do odrysowania (zdj\u0119cie albo skan rzutu)",
     underlay_none: "Brak obrazu.",
     underlay_del: "Usu\u0144 obraz",
-    opacity: "Przezroczysto\u015B\u0107",
+    opacity: "Krycie obrazu",
+    plan_opacity: "Krycie planu",
     underlay_big: "Obraz jest za du\u017Cy, \u017Ceby go zapami\u0119ta\u0107 w przegl\u0105darce \u2014 po od\u015Bwie\u017Ceniu zniknie.",
     cal_dist: "Znany wymiar",
     cal_hint: "Przeci\u0105gnij, \u017Ceby przesun\u0105\u0107 obraz. \u017Beby go przeskalowa\u0107, kliknij dwa punkty w znanej odleg\u0142o\u015Bci (np. ko\u0144ce \u015Bciany).",
@@ -7453,7 +7458,8 @@ var STRINGS = {
     underlay_t: "Ein Bild zum Nachzeichnen (ein Foto oder ein Scan eines Grundrisses)",
     underlay_none: "Noch kein Bild.",
     underlay_del: "Bild entfernen",
-    opacity: "Deckkraft",
+    opacity: "Deckkraft des Bildes",
+    plan_opacity: "Deckkraft des Plans",
     underlay_big: "Das Bild ist zu gro\xDF, um es in diesem Browser zu behalten - nach dem Neuladen ist es weg.",
     cal_dist: "Bekannter Abstand",
     cal_hint: "Ziehen, um das Bild zu verschieben. Zum Skalieren zwei Punkte mit bekanntem Abstand klicken (z. B. die Enden einer Wand).",
@@ -9307,7 +9313,7 @@ var S = {
   live: false,
   // Home Assistant states on the plan
   underlay: null,
-  // {src, x, y, scale (cm per image px), opacity, w, h}
+  // {src, x, y, scale (cm per image px), opacity, planOpacity, w, h}
   cal: null,
   // calibration: first point picked
   ghost: null,
@@ -12307,6 +12313,7 @@ function placeUnderlay() {
     img.hidden = true;
     return;
   }
+  stage.style.setProperty("--plan-op", u.planOpacity ?? 0.6);
   if (img.getAttribute("src") !== u.src) img.src = u.src;
   img.hidden = false;
   const vb = viewBoxCm(), s = S.view.s;
@@ -12331,6 +12338,7 @@ function setUnderlay(src) {
       y: vb[1] + vb[3] * 0.1,
       scale: vb[2] * 0.8 / img.naturalWidth,
       opacity: 0.6,
+      planOpacity: 0.6,
       w: img.naturalWidth,
       h: img.naturalHeight
     };
@@ -12344,6 +12352,7 @@ function underlayPanel(box) {
   const u = S.underlay;
   box.innerHTML = `<button id="b-under">${t(u ? "underlay_replace" : "underlay_load")}</button>
     ${u ? `<div class="row"><span>${t("opacity")}</span><input id="ul-op" type="range" min="0.1" max="1" step="0.05" value="${u.opacity}"></div>
+      <div class="row"><span>${t("plan_opacity")}</span><input id="ul-plan-op" type="range" min="0" max="1" step="0.05" value="${u.planOpacity ?? 0.6}"></div>
       <div class="row"><span>${t("cal_dist")}</span><label><input id="ul-dist" type="number" min="1" step="1" value="${S.cal && S.cal.dist || 500}"> cm</label></div>
       <div class="empty">${S.cal && S.cal.b ? t("cal_apply") : S.cal ? t("cal_second") : t("cal_hint")}</div>
       ${S.cal && S.cal.b ? `<button id="ul-apply">${t("cal_do")}</button>` : ""}
@@ -12352,6 +12361,11 @@ function underlayPanel(box) {
   if (!u) return;
   $("ul-op").oninput = (e) => {
     u.opacity = Number(e.target.value);
+    placeUnderlay();
+    saveUnderlay();
+  };
+  $("ul-plan-op").oninput = (e) => {
+    u.planOpacity = Number(e.target.value);
     placeUnderlay();
     saveUnderlay();
   };

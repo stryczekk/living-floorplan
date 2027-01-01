@@ -107,4 +107,5 @@ markers (a tap on the card shows their note), arrows.
 - **Save**: *overwrite* the current version or *save as new version* with a note; the list of versions opens any of
   them again. Two people editing: the second save is refused rather than lost.
 - **Preview** shows the plan as the card draws it. **Export**: PNG (dark or light) or PDF to scale (A4 / A3).
-- **Underlay**: a photo, a scan or a PDF under the plan, scaled by two points a known distance apart.
+- **Underlay**: a photo, a scan or a PDF under the plan, scaled by two points a known distance apart; *Plan opacity* lets it show
+  through the rooms, walls and furniture already drawn.

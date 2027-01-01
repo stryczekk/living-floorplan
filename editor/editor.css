@@ -154,7 +154,10 @@ main.has-sel #panel { display: block; animation: panel-in 0.18s ease; }
 
 /* underlay image (calibrated, editor only) */
 #underlay { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; max-width: none; }
-#stage.has-underlay #plan #rooms { opacity: 0.35; }
+/* the plan over it lets it through (--plan-op: the slider); the floor slab under the rooms would cover it whole */
+#stage.has-underlay #plan #slab { display: none; }
+#stage.has-underlay #plan #rooms { opacity: calc(var(--plan-op, 0.6) * 0.6); }
+#stage.has-underlay #plan :is(#walls-exterior, #walls-interior, #fireplace-nook, #furniture, #garden) { opacity: var(--plan-op, 0.6); }
 #stage.tool-calibrate #overlay { cursor: crosshair; }
 /* Home Assistant */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; }

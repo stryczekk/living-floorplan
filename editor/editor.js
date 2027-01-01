@@ -99,7 +99,7 @@ const S = {
   dev: { type: "ceiling", start: null },  // the devices tool (start: first click of a rail / strip)
   selDev: null,                           // selected device: {list, i, bulb}
   live: false,                            // Home Assistant states on the plan
-  underlay: null,                         // {src, x, y, scale (cm per image px), opacity, w, h}
+  underlay: null,                         // {src, x, y, scale (cm per image px), opacity, planOpacity, w, h}
   cal: null,                              // calibration: first point picked
   ghost: null,                            // walls not placed yet (drawing, shapes): [[a, b], ...]
   div: { start: null, blocks: false },    // the divide tool: first point, "light stops here" for new lines
@@ -2779,6 +2779,7 @@ function placeUnderlay() {
   const img = $("underlay"), u = S.underlay;
   stage.classList.toggle("has-underlay", !!u);
   if (!u) { img.hidden = true; return; }
+  stage.style.setProperty("--plan-op", u.planOpacity ?? 0.6);
   if (img.getAttribute("src") !== u.src) img.src = u.src;
   img.hidden = false;
   const vb = viewBoxCm(), s = S.view.s;
@@ -2794,7 +2795,7 @@ function setUnderlay(src) {
   img.onload = () => {
     // first guess: the image as wide as the current view
     const vb = viewBoxCm();
-    S.underlay = { src, x: vb[0] + vb[2] * 0.1, y: vb[1] + vb[3] * 0.1, scale: (vb[2] * 0.8) / img.naturalWidth, opacity: 0.6,
+    S.underlay = { src, x: vb[0] + vb[2] * 0.1, y: vb[1] + vb[3] * 0.1, scale: (vb[2] * 0.8) / img.naturalWidth, opacity: 0.6, planOpacity: 0.6,
       w: img.naturalWidth, h: img.naturalHeight };
     saveUnderlay();
     setTool("calibrate");
@@ -2806,6 +2807,7 @@ function underlayPanel(box) {
   const u = S.underlay;
   box.innerHTML = `<button id="b-under">${t(u ? "underlay_replace" : "underlay_load")}</button>
     ${u ? `<div class="row"><span>${t("opacity")}</span><input id="ul-op" type="range" min="0.1" max="1" step="0.05" value="${u.opacity}"></div>
+      <div class="row"><span>${t("plan_opacity")}</span><input id="ul-plan-op" type="range" min="0" max="1" step="0.05" value="${u.planOpacity ?? 0.6}"></div>
       <div class="row"><span>${t("cal_dist")}</span><label><input id="ul-dist" type="number" min="1" step="1" value="${S.cal && S.cal.dist || 500}"> cm</label></div>
       <div class="empty">${S.cal && S.cal.b ? t("cal_apply") : S.cal ? t("cal_second") : t("cal_hint")}</div>
       ${S.cal && S.cal.b ? `<button id="ul-apply">${t("cal_do")}</button>` : ""}
@@ -2813,6 +2815,7 @@ function underlayPanel(box) {
   $("b-under").onclick = () => $("f-under").click();
   if (!u) return;
   $("ul-op").oninput = (e) => { u.opacity = Number(e.target.value); placeUnderlay(); saveUnderlay(); };
+  $("ul-plan-op").oninput = (e) => { u.planOpacity = Number(e.target.value); placeUnderlay(); saveUnderlay(); };
   $("ul-dist").onchange = (e) => { S.cal = { ...(S.cal || {}), dist: Number(e.target.value) }; };
   if ($("ul-apply")) $("ul-apply").onclick = () => {
     // the two picked points must be `dist` cm apart: scale the image around the first one

@@ -4041,7 +4041,7 @@ function backCloses(key2, onBack) {
 // card/card.js
 var CARD_NAME = "living-floorplan-card";
 var OLD_CARD_NAME = "house-floorplan-card";
-var VERSION = "1.0.11";
+var VERSION = "1.0.12";
 var LOADED_FROM = (() => {
   try {
     return new URL(import.meta.url);

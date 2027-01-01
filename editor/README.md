@@ -104,7 +104,7 @@ Served as static files, **Save** downloads `house.json`. With saving on the serv
   detail lines), name it, colour it and keep it in the model's `furniture_library` - it shows
   up in the furniture palette under "My furniture"; a placed piece can be saved there too.
 - **Underlay**: an image (photo, scan) to draw over - drag to place it, click two points a known
-  distance apart to scale it, opacity; kept in the browser, never in the model or the SVG.
+  distance apart to scale it, its opacity and the plan's over it; kept in the browser, never in the model or the SVG.
 - **Home Assistant**: connect with the HA address and a long-lived access token (kept in this
   browser), or automatically with the HA login when the page is served by HA. Entity fields then
   suggest entities (with friendly names) and mark unknown ones; **live** shows the states on the

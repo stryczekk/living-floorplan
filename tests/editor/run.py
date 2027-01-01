@@ -652,10 +652,21 @@ try:
     u1 = json.loads(ev("JSON.stringify(floorplanEditor.state.underlay)"))
     check("calibration: 200 cm picked, 400 cm real -> scale x2 around the first point",
           abs(u1["scale"] / u0["scale"] - 2) < 1e-6 and abs(u1["x"] - (300 + (u0["x"] - 300) * 2)) < 1e-6, (u0["scale"], u1["scale"]))
+    # the plan over the image lets it through: no slab, rooms and walls by the slider
+    look = """JSON.stringify((() => { const o = (q) => { const e = document.querySelector('#plan ' + q); return e && getComputedStyle(e); };
+      return [o('#slab') && o('#slab').display, Number(o('#rooms').opacity), Number(o('#walls-exterior').opacity)]; })())"""
+    l0 = json.loads(ev(look))
+    check("underlay seen through the plan: no slab, faint rooms and walls", l0[0] == "none" and l0[1] < 0.5 and abs(l0[2] - 0.6) < 1e-6, l0)
+    ev("(() => { const i = document.getElementById('ul-plan-op'); i.value = '0.2'; i.dispatchEvent(new Event('input')); })()")
+    l1 = json.loads(ev(look))
+    check("plan opacity: the slider, kept with the image", abs(l1[2] - 0.2) < 1e-6 and l1[1] < l0[1]
+          and ev("JSON.parse(localStorage.getItem('floorplan-editor.underlay')).planOpacity") == 0.2, l1)
     drag([400, 400], [450, 400])
     check("underlay dragged", abs(json.loads(ev("JSON.stringify(floorplanEditor.state.underlay)"))["x"] - (u1["x"] + 50)) < 1e-6)
     ev("document.getElementById('ul-del').click(); 1")
     check("underlay removed", ev("floorplanEditor.state.underlay") is None and ev("floorplanEditor.state.tool") == "select")
+    l2 = json.loads(ev(look))
+    check("no underlay: the plan solid again", l2[0] != "none" and l2[1] == 1 and l2[2] == 1, l2)
 
     # 18. Home Assistant (optional: HA_URL and HA_TOKEN in the environment; read only)
     if os.environ.get("HA_URL") and os.environ.get("HA_TOKEN"):
