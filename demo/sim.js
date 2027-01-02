@@ -338,11 +338,11 @@ export function createDemo(model, { lang = "en" } = {}) {
     for (const id of ids) {
       const c = current(id, t);
       const prev = hass && hass.states[id];
-      const same = prev && prev.state === c.s && JSON.stringify(prev.attributes) === JSON.stringify({ friendly_name: names[id], ...c.a });
+      const same = prev && prev.state === c.s && JSON.stringify(prev.attributes) === JSON.stringify({ friendly_name: names[id], ...MODES(id), ...c.a });
       if (same) { states[id] = prev; continue; }
       if (!prev) lastChanged[id] = lastChangeOf(id, t);
       else if (prev.state !== c.s) lastChanged[id] = new Date(t).toISOString();
-      states[id] = { entity_id: id, state: c.s, attributes: { friendly_name: names[id], ...c.a },
+      states[id] = { entity_id: id, state: c.s, attributes: { friendly_name: names[id], ...MODES(id), ...c.a },
         last_changed: lastChanged[id] || new Date(t - 3 * H).toISOString(), last_updated: new Date(t).toISOString(), context: { id: "demo" } };
     }
     hass = { ...api, states, language: lang, locale: { language: lang, number_format: "language", time_format: "24" },
@@ -350,6 +350,8 @@ export function createDemo(model, { lang = "en" } = {}) {
       user: { id: "demo", name: "Demo", is_admin: false }, themes: { darkMode: true } };
     for (const f of listeners) f(hass);
   }
+  // lamps of the demo that can be dimmed (strips, lamps for reading and the evening)
+  const MODES = (id) => (/^light\..*(star|night|backlight|reading|fireplace|headboard|bedside|desk)/.test(id) ? { supported_color_modes: ["brightness"] } : {});
   const subs = new Set(); // entity-insights' "subscribe_entities"
 
   // ---- services ----
@@ -368,11 +370,14 @@ export function createDemo(model, { lang = "en" } = {}) {
     if (service === "toggle") service = domain === "cover" ? (c.s === "opening" || c.s === "closing" ? "stop_cover" : (c.a.current_position ?? (c.s === "open" ? 100 : 0)) > 0 ? "close_cover" : "open_cover")
       : domain === "lock" ? (c.s === "locked" ? "unlock" : "lock") : isOn ? "turn_off" : "turn_on";
     if (domain === "light") {
+      // as real lamps do: back to the brightness it had
+      const levels = mem.levels || (mem.levels = {});
+      if (c.s === "on" && c.a.brightness) levels[id] = c.a.brightness;
       if (service === "turn_off") return setOverride(id, "off");
       const a = {};
       if (data.brightness !== undefined) a.brightness = data.brightness;
       if (data.brightness_pct !== undefined) a.brightness = Math.round(data.brightness_pct * 2.55);
-      return setOverride(id, "on", a.brightness !== undefined ? a : { brightness: c.s === "on" ? c.a.brightness ?? 255 : 255 });
+      return setOverride(id, "on", a.brightness !== undefined ? a : { brightness: (c.s === "on" ? c.a.brightness : levels[id]) ?? c.a.brightness ?? 255 });
     }
     if (domain === "cover") {
       const from = c.a.current_position ?? (c.s === "open" ? 100 : 0);

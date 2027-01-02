@@ -2839,7 +2839,7 @@ polyline.ov-sketch.live { fill: none; }
     }
   ]
 };
-window.FLOORPLAN_BUILD = "1.0.13 · 01.01, 22:30";</script>
+window.FLOORPLAN_BUILD = "1.1.0 · 02.01, 21:26";</script>
 <script type="module">
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
@@ -4088,7 +4088,8 @@ function segments(model, withDividers) {
     if (withDividers === "light" && !d.blocks_light) continue;
     segs.push({ a: d.a, b: d.b, h: 0 });
   }
-  return reach(segs.filter((s) => Math.hypot(...sub(s.b, s.a)) > EPS));
+  const real = segs.filter((s) => Math.hypot(...sub(s.b, s.a)) > EPS);
+  return reach(reach([...real, ...steps(real)]));
 }
 var SHORT = 5;
 function meets(s, o) {
@@ -4106,6 +4107,22 @@ function meets(s, o) {
     if (t2 > -1e-9 && t2 < 1 + 1e-9 && u > -1e-9 && u < 1 + 1e-9) pts3.push(add(s.a, mul(d, t2)));
   }
   return pts3;
+}
+function steps(segs) {
+  const out = [];
+  segs.forEach((s, i) => {
+    for (const o of segs.slice(i + 1)) {
+      if (!s.h || !o.h) continue;
+      const d = sub(s.b, s.a), e = sub(o.b, o.a);
+      if (Math.abs(cross(d, e)) > 0.2 * Math.hypot(...d) * Math.hypot(...e)) continue;
+      for (const [p2, q] of [[s.a, s.b], [s.b, s.a]]) for (const [n7, m] of [[o.a, o.b], [o.b, o.a]]) {
+        const dd = Math.hypot(...sub(n7, p2));
+        if (dd <= EPS || dd > Math.max(s.h, o.h) + SHORT || sub(q, p2)[0] * sub(m, n7)[0] + sub(q, p2)[1] * sub(m, n7)[1] > 0) continue;
+        out.push({ a: [...p2], b: [...n7], h: 0 });
+      }
+    }
+  });
+  return out;
 }
 function reach(segs) {
   const out = segs.map((s) => ({ ...s }));
@@ -4148,29 +4165,32 @@ function reach(segs) {
   }
   return out;
 }
+var JOINT = EPS * 5;
 function split(segs) {
   const out = [];
   for (const s of segs) {
     const d = sub(s.b, s.a), L2 = d[0] * d[0] + d[1] * d[1];
-    const ts = [0, 1];
+    const cuts = [{ t: 0, p: s.a }, { t: 1, p: s.b }];
+    const near2 = (p2, q) => Math.hypot(...sub(p2, q)) <= JOINT;
+    const cut = (t2, p2) => {
+      if (!cuts.some((c) => near2(c.p, p2))) cuts.push({ t: t2, p: p2 });
+    };
     for (const o of segs) {
       if (o === s) continue;
       for (const p2 of [o.a, o.b]) {
         const t3 = ((p2[0] - s.a[0]) * d[0] + (p2[1] - s.a[1]) * d[1]) / L2;
-        if (t3 <= 0 || t3 >= 1) continue;
-        const q = add(s.a, mul(d, t3));
-        if (Math.hypot(...sub(q, p2)) <= EPS * 5) ts.push(t3);
+        if (t3 > 0 && t3 < 1 && near2(add(s.a, mul(d, t3)), p2)) cut(t3, p2);
       }
       const e = sub(o.b, o.a), c = cross(d, e);
       if (Math.abs(c) < 1e-9) continue;
       const t2 = cross(sub(o.a, s.a), e) / c, u = cross(sub(o.a, s.a), d) / c;
-      if (t2 > 1e-9 && t2 < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9) ts.push(t2);
+      if (t2 > 1e-9 && t2 < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9) {
+        const q = add(s.a, mul(d, t2));
+        if (!near2(q, o.a) && !near2(q, o.b)) cut(t2, q);
+      }
     }
-    ts.sort((x, y) => x - y);
-    for (let i = 0; i + 1 < ts.length; i++) {
-      if (ts[i + 1] - ts[i] < 1e-9) continue;
-      out.push({ a: add(s.a, mul(d, ts[i])), b: add(s.a, mul(d, ts[i + 1])), h: s.h });
-    }
+    cuts.sort((x, y) => x.t - y.t);
+    for (let i = 0; i + 1 < cuts.length; i++) out.push({ a: cuts[i].p, b: cuts[i + 1].p, h: s.h });
   }
   return out;
 }
@@ -4179,7 +4199,14 @@ function faces(model, { withDividers = true } = {}) {
   const nodes2 = /* @__PURE__ */ new Map();
   const node = (p2) => {
     const k = key(p2);
-    if (!nodes2.has(k)) nodes2.set(k, { p: p2, out: [] });
+    if (!nodes2.has(k)) {
+      let n7 = null;
+      for (const x of nodes2.values()) if (Math.hypot(...sub(x.p, p2)) <= JOINT) {
+        n7 = x;
+        break;
+      }
+      nodes2.set(k, n7 || { p: p2, out: [], id: nodes2.size });
+    }
     return nodes2.get(k);
   };
   const edges = [];
@@ -4187,7 +4214,7 @@ function faces(model, { withDividers = true } = {}) {
   for (const s of segs) {
     const A = node(s.a), B = node(s.b);
     if (A === B) continue;
-    const k = [key(s.a), key(s.b)].sort().join("|");
+    const k = A.id < B.id ? `${A.id}|${B.id}` : `${B.id}|${A.id}`;
     if (seen.has(k)) continue;
     seen.add(k);
     const e1 = { from: A, to: B, h: s.h }, e2 = { from: B, to: A, h: s.h };
@@ -4406,17 +4433,17 @@ function frame(m) {
   if (!pts3.length) pts3 = [[0, 0], [1e3, 1e3]];
   const a = (m.canvas.rotate || 0) * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a);
   const turn = (p2, s = 1) => [p2[0] * cos - s * p2[1] * sin, s * p2[0] * sin + p2[1] * cos];
-  const box = (q) => {
+  const box2 = (q) => {
     const xs = q.map((p2) => p2[0]), ys = q.map((p2) => p2[1]);
     return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   };
-  const [x0, y0, x1, y1] = box(pts3.map((p2) => turn([p2[0] * k, p2[1] * k])));
+  const [x0, y0, x1, y1] = box2(pts3.map((p2) => turn([p2[0] * k, p2[1] * k])));
   const mg = m.canvas.margin ?? FRAME_MARGIN;
   const [t2, r, b, l] = (Array.isArray(mg) ? mg : [mg, mg, mg, mg]).map((v) => v * k);
   const r27 = (v) => Math.round(v * 100) / 100;
   const viewBox = [x0 - l, y0 - t2, x1 - x0 + l + r, y1 - y0 + t2 + b].map(r27);
   const [vx, vy, vw, vh] = viewBox;
-  const [sx0, sy0, sx1, sy1] = box([[vx, vy], [vx + vw, vy], [vx, vy + vh], [vx + vw, vy + vh]].map((p2) => turn(p2, -1)));
+  const [sx0, sy0, sx1, sy1] = box2([[vx, vy], [vx + vw, vy], [vx, vy + vh], [vx + vw, vy + vh]].map((p2) => turn(p2, -1)));
   return { viewBox, sheet: [sx0 - 1, sy0 - 1, sx1 - sx0 + 2, sy1 - sy0 + 2].map(r27) };
 }
 function floorModel(m, i) {
@@ -4934,11 +4961,11 @@ ${spans.join("\n")}
         const t2 = Math.max(...Object.values(win.sashes).map((l) => dist(l[0]))), ds = t2 * 0.55, F = t2 + ds;
         const B = Math.min(0.8 * F, L0 / 6);
         const ln = (p2, q, cls, sw, extra = "") => `      <line class="${cls}"${extra} x1="${n6(p2[0])}" y1="${n6(p2[1])}" x2="${n6(q[0])}" y2="${n6(q[1])}" stroke="#6fc9ef" stroke-width="${sw}"/>`;
-        const box = (p2, q, d, cls) => {
+        const box2 = (p2, q, d, cls) => {
           const c2 = [[p2[0] + mx * d, p2[1] + my * d], [q[0] + mx * d, q[1] + my * d], [q[0] - mx * d, q[1] - my * d], [p2[0] - mx * d, p2[1] - my * d]];
           return `      <polygon class="${cls}" points="${c2.map((v) => `${n6(v[0])},${n6(v[1])}`).join(" ")}" fill="none" stroke="#6fc9ef" stroke-width="0.6"/>`;
         };
-        w(box(a, b, F, "frame"));
+        w(box2(a, b, F, "frame"));
         for (const e of [[a, B], [b, -B]]) {
           const q = [e[0][0] + ux * e[1], e[0][1] + uy * e[1]];
           w(ln([q[0] + mx * F, q[1] + my * F], [q[0] - mx * F, q[1] - my * F], "frame-cross", 0.6));
@@ -4950,7 +4977,7 @@ ${spans.join("\n")}
             return [q2[0] + ux * (s2 - s), q2[1] + uy * (s2 - s)];
           };
           const p2 = cut(line2[0]), q = cut(line2[1]);
-          w(box(p2, q, ds, "sash"));
+          w(box2(p2, q, ds, "sash"));
           w(`      <line id="${win.id}-${sash}" ${lineXY([p2, q])} stroke="#6fc9ef" stroke-width="0.6"/>`);
         }
       } else {
@@ -8463,23 +8490,23 @@ function buildHouse(a, names = {}) {
     return id;
   };
   const light2 = (room, pts3) => m.lights.push({ id: `light-${room}`, entity: "", kind: "ceiling", bulbs: pts3.map((p2) => p2.map(r23)), room });
-  const box = (r) => ({
+  const box2 = (r) => ({
     x0: r.x0 + (r.x0 === X0 ? EXT / 2 : PART / 2),
     x1: r.x1 - (r.x1 === X1 ? EXT / 2 : PART / 2),
     y0: r.y0 + (r.y0 === Y0 ? EXT / 2 : PART / 2),
     y1: r.y1 - (r.y1 === Y1 ? EXT / 2 : PART / 2)
   });
   for (const r of [...N3, ...Sx]) {
-    const b = box(r), c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+    const b = box2(r), c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
     r.id = rid(r.name);
     m.rooms.push({ id: r.id, name: r.name, at: c.map(r23) });
     light2(r.id, [c]);
     r.box = b;
   }
-  const hall = { id: rid(names.hall || "hall"), box: box({ x0: X0, x1: xL, y0: yN, y1: yS }) };
+  const hall = { id: rid(names.hall || "hall"), box: box2({ x0: X0, x1: xL, y0: yN, y1: yS }) };
   m.rooms.push({ id: hall.id, name: names.hall || "Hall", at: [r23((X0 + xL) / 2), r23((yN + yS) / 2)] });
   light2(hall.id, [[X0 + (xL - X0) / 3, (yN + yS) / 2], [X0 + (xL - X0) * 2 / 3, (yN + yS) / 2]]);
-  const day = { id: rid(a.kitchen_open ? names.living_kitchen || "Living room + kitchen" : names.living || "Living room"), box: box({ x0: xL, x1: X1, y0: Y0, y1: Y1 }) };
+  const day = { id: rid(a.kitchen_open ? names.living_kitchen || "Living room + kitchen" : names.living || "Living room"), box: box2({ x0: xL, x1: X1, y0: Y0, y1: Y1 }) };
   m.rooms.push({ id: day.id, name: a.kitchen_open ? names.living_kitchen || "Living room + kitchen" : names.living || "Living room", at: [r23(xm), r23((Y0 + Y1) / 2)] });
   light2(day.id, [[xm, Y0 + (Y1 - Y0) * 0.3], [xm, Y0 + (Y1 - Y0) * 0.72]]);
   if (a.furniture !== false) furnish(m, [...N3, ...Sx], day, hall, a.kitchen_open);
@@ -9048,9 +9075,9 @@ function mergeTwo(A, B, eps) {
   if (off(B.a) > eps || off(B.b) > eps) return null;
   const ta = dot3(sub5(B.a, A.a), u), tb = dot3(sub5(B.b, A.a), u);
   const b0 = Math.min(ta, tb), b1 = Math.max(ta, tb);
-  const overlap = Math.min(L, b1) - Math.max(0, b0);
-  if (overlap < -eps) return null;
-  if (overlap <= eps) {
+  const overlap2 = Math.min(L, b1) - Math.max(0, b0);
+  if (overlap2 < -eps) return null;
+  if (overlap2 <= eps) {
     if (A.type !== B.type || (A.thickness || null) !== (B.thickness || null)) return null;
   }
   const lo = Math.min(0, b0), hi = Math.max(L, b1);
@@ -9093,6 +9120,40 @@ function mergeWalls(m, eps = 1) {
     }
   }
   return n7;
+}
+
+// editor/device-order.js
+var layer = (d) => d.type === "tv" || d.type === "climate_unit" ? 0 : 1;
+var MARK = 8;
+var box = (d) => d.hit || (d.at ? [d.at[0] - MARK, d.at[1] - MARK, 2 * MARK, 2 * MARK] : null);
+var overlap = (a, b) => !!a && !!b && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+var inside = (h, p2) => !!h && p2[0] >= h[0] && p2[0] <= h[0] + h[2] && p2[1] >= h[1] && p2[1] <= h[1] + h[3];
+var solid = (d) => !!d.hit && d.kind !== "hood" && (["tv", "climate_unit", "appliance"].includes(d.type) || d.type === "icon" && !!d.kind);
+function stackOf(m, i) {
+  const list = m.devices || [], d = list[i], out = { below: [], above: [] };
+  if (!d) return out;
+  list.forEach((o, j) => {
+    if (j !== i && layer(o) === layer(d) && overlap(box(d), box(o))) out[j < i ? "below" : "above"].push(j);
+  });
+  return out;
+}
+function reorderDevice(m, i, how) {
+  const { below, above } = stackOf(m, i);
+  const to = { up: above[0], front: above[above.length - 1], down: below[below.length - 1], back: below[0] }[how];
+  if (to === void 0) return i;
+  const [d] = m.devices.splice(i, 1);
+  m.devices.splice(to, 0, d);
+  return to;
+}
+function topDeviceAt(m, p2, over = null) {
+  const list = m.devices || [];
+  const rank = (i) => layer(list[i]) * list.length + i;
+  let best = null;
+  list.forEach((d, i) => {
+    if (!inside(d.hit, p2) || over !== null && (!solid(d) || rank(i) <= rank(over))) return;
+    if (best === null || rank(i) > rank(best)) best = i;
+  });
+  return best;
 }
 
 // editor/furniture-edit.js
@@ -9810,8 +9871,8 @@ function el(tag, attrs2, text) {
   return e;
 }
 function solidWall(w) {
-  const solid = { ...w, openings: [] };
-  return wallPolygons({ ...S.model, walls: S.model.walls.map((x) => x === w ? solid : x) }, solid)[0];
+  const solid2 = { ...w, openings: [] };
+  return wallPolygons({ ...S.model, walls: S.model.walls.map((x) => x === w ? solid2 : x) }, solid2)[0];
 }
 function wallOutline(i, cls) {
   const w = S.model.walls[i];
@@ -9862,8 +9923,8 @@ function renderOverlay() {
       const fs = 12 * px;
       overlay.append(el("text", { class: "ov-room" + (i === S.selRoom ? " sel" : ""), x: a[0], y: a[1], "font-size": fs }, r.name || r.id));
       if (pts3) overlay.append(el("text", { class: "ov-room area", x: a[0], y: a[1] + fs * 1.2, "font-size": fs * 0.85 }, m2(area(pts3)) + " m\xB2"));
-      const box = pts3 && rectSize(pts3);
-      if (box && S.showDims) overlay.append(el("text", { class: "ov-room area", x: a[0], y: a[1] + fs * 2.25, "font-size": fs * 0.85 }, `${fmt2(box[0])} \xD7 ${fmt2(box[1])}`));
+      const box2 = pts3 && rectSize(pts3);
+      if (box2 && S.showDims) overlay.append(el("text", { class: "ov-room area", x: a[0], y: a[1] + fs * 2.25, "font-size": fs * 0.85 }, `${fmt2(box2[0])} \xD7 ${fmt2(box2[1])}`));
       if (i === S.selRoom) overlay.append(el("circle", { class: "ov-node sel", cx: a[0], cy: a[1] - fs * 1.1, r: 4 * px }));
     });
   }
@@ -10334,8 +10395,8 @@ function boxGaps(b, exclude = /* @__PURE__ */ new Set()) {
   return out;
 }
 var FLUSH_PX = 12;
-function boxWallSnap(box, exclude = /* @__PURE__ */ new Set()) {
-  const g = boxGaps(box, exclude), T = FLUSH_PX / S.view.s;
+function boxWallSnap(box2, exclude = /* @__PURE__ */ new Set()) {
+  const g = boxGaps(box2, exclude), T = FLUSH_PX / S.view.s;
   const axis = (a, b, sa, sb) => Math.abs(a.gap) < T && Math.abs(a.gap) <= Math.abs(b.gap) ? sa * a.gap : Math.abs(b.gap) < T ? sb * b.gap : 0;
   return [axis(g.l, g.r, -1, 1), axis(g.u, g.d, -1, 1)];
 }
@@ -10359,9 +10420,9 @@ function alignSnap(b, exclude, fixed = [false, false]) {
   if (by) guides.push([[Math.min(b[0], by.o[0]), by.y], [Math.max(b[2], by.o[2]), by.y]]);
   return [bx ? bx.d : 0, by ? by.d : 0, guides];
 }
-function snapBox(box, exclude) {
-  const [sx, sy] = boxWallSnap(box, exclude);
-  const moved = [box[0] + sx, box[1] + sy, box[2] + sx, box[3] + sy];
+function snapBox(box2, exclude) {
+  const [sx, sy] = boxWallSnap(box2, exclude);
+  const moved = [box2[0] + sx, box2[1] + sy, box2[2] + sx, box2[3] + sy];
   const [ax, ay, guides] = alignSnap(moved, exclude, [sx !== 0, sy !== 0]);
   return [sx + ax, sy + ay, guides];
 }
@@ -10471,17 +10532,17 @@ function renderSideLists() {
   } else if (pl.innerHTML) pl.innerHTML = "";
 }
 function renderToolBody() {
-  const box = document.getElementById("tb-" + S.tool + (S.tool === "opening" ? "-" + opTab() : ""));
-  for (const x of document.querySelectorAll("[id^=tb-opening-]")) if (x !== box) x.innerHTML = "";
-  if (!box) return;
-  if (S.tool === "shape") shapePanel(box);
-  else if (S.tool === "opening") openingToolPanel(box);
-  else if (S.tool === "devices") devicePalette(box);
-  else if (S.tool === "furniture") furniturePalette(box);
-  else if (S.tool === "calibrate") underlayPanel(box);
-  else if (S.tool === "garden") gardenToolPanel(box);
+  const box2 = document.getElementById("tb-" + S.tool + (S.tool === "opening" ? "-" + opTab() : ""));
+  for (const x of document.querySelectorAll("[id^=tb-opening-]")) if (x !== box2) x.innerHTML = "";
+  if (!box2) return;
+  if (S.tool === "shape") shapePanel(box2);
+  else if (S.tool === "opening") openingToolPanel(box2);
+  else if (S.tool === "devices") devicePalette(box2);
+  else if (S.tool === "furniture") furniturePalette(box2);
+  else if (S.tool === "calibrate") underlayPanel(box2);
+  else if (S.tool === "garden") gardenToolPanel(box2);
   else if (S.tool === "divide") {
-    box.innerHTML = `<div class="empty">${t("divide_hint")}</div>
+    box2.innerHTML = `<div class="empty">${t("divide_hint")}</div>
       <div class="row"><span></span><label><input id="dt-block" type="checkbox"${S.div.blocks ? " checked" : ""}> ${t("blocks_light")}</label></div>`;
     $("dt-block").onchange = (e) => {
       S.div.blocks = e.target.checked;
@@ -10496,29 +10557,29 @@ function renderPanelInner() {
   $("types").innerHTML = Object.entries(types).map(([k, v]) => `<div class="row"><span>${typeName(k)}</span><label><input type="number" min="1" max="200" data-wt="${k}" value="${v.thickness}"> cm</label></div>`).join("");
   renderToolBody();
   renderSideLists();
-  const box = $("p-sel");
+  const box2 = $("p-sel");
   panelOpen(true);
   if (selDevice()) {
-    devicePanel(box);
+    devicePanel(box2);
     return;
   }
   if (S.selGarden !== null && (S.model.garden || [])[S.selGarden]) {
-    gardenPanel(box, S.model.garden[S.selGarden]);
+    gardenPanel(box2, S.model.garden[S.selGarden]);
     return;
   }
   if (S.selFurn !== null && (S.model.furniture || [])[S.selFurn]) {
     const idx = selPieces();
-    if (idx.length > 1) furnitureGroupPanel(box, idx);
-    else furniturePanel(box, S.model.furniture[idx[0]]);
+    if (idx.length > 1) furnitureGroupPanel(box2, idx);
+    else furniturePanel(box2, S.model.furniture[idx[0]]);
     return;
   }
   if (S.selRoom !== null && S.model.rooms[S.selRoom]) {
-    roomPanel(box, S.model.rooms[S.selRoom]);
+    roomPanel(box2, S.model.rooms[S.selRoom]);
     return;
   }
   if (S.selDiv !== null && (S.model.dividers || [])[S.selDiv]) {
     const dv = S.model.dividers[S.selDiv];
-    box.innerHTML = `<h3>${t("divider")}</h3><div class="empty">${t("divider_hint")}</div>
+    box2.innerHTML = `<h3>${t("divider")}</h3><div class="empty">${t("divider_hint")}</div>
       <div class="row"><span></span><label><input id="dv-block" type="checkbox"${dv.blocks_light ? " checked" : ""}> ${t("blocks_light")}</label></div>
       <div class="row"><span></span><label><input id="dv-show" type="checkbox"${dv.show ? " checked" : ""}> ${t("divider_show")}</label></div>
       <button id="dv-del" class="danger">${t("delete_divider")}</button>`;
@@ -10539,11 +10600,11 @@ function renderPanelInner() {
   }
   const so = selOpening();
   if (so) {
-    openingPanel(box, so.w, so.o);
+    openingPanel(box2, so.w, so.o);
     return;
   }
   if (S.sel === null || !S.model.walls[S.sel]) {
-    box.innerHTML = `<div class="empty">${t("panel_hint")}</div>`;
+    box2.innerHTML = `<div class="empty">${t("panel_hint")}</div>`;
     panelOpen(false);
     return;
   }
@@ -10552,9 +10613,9 @@ function renderPanelInner() {
   const deg = Math.round(Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]) * 180 / Math.PI);
   const nOpen = (w.openings || []).length;
   if (w.type === "chimney") {
-    const box2 = chimneyBox(S.sel), group = chimneyGroup(S.sel);
-    box.innerHTML = `<h3>${t("chimney_h")}</h3>
-      <div class="row"><span>${t("chimney_size")}</span><b>${fmt2(box2[2] - box2[0])} \xD7 ${fmt2(box2[3] - box2[1])} cm</b></div>
+    const box22 = chimneyBox(S.sel), group = chimneyGroup(S.sel);
+    box2.innerHTML = `<h3>${t("chimney_h")}</h3>
+      <div class="row"><span>${t("chimney_size")}</span><b>${fmt2(box22[2] - box22[0])} \xD7 ${fmt2(box22[3] - box22[1])} cm</b></div>
       <div class="row"><span>${t("chimney_walls")}</span><b>${group.length}</b></div>
       ${wallTypeTiles("w-type", w.type)}
       <button id="w-del" class="danger">${t("delete_chimney")}</button>`;
@@ -10566,7 +10627,7 @@ function renderPanelInner() {
     };
     return;
   }
-  box.innerHTML = `<h3>${t("wall_h")}</h3>
+  box2.innerHTML = `<h3>${t("wall_h")}</h3>
     ${wallTypeTiles("w-type", w.type)}
     <div class="row"><span>${t("thickness")}</span><label><input id="w-thick" type="number" min="1" max="200" step="1"
       placeholder="${S.model.wall_types?.[w.type]?.thickness ?? ""}" value="${w.thickness ?? ""}"> cm</label></div>
@@ -10652,11 +10713,11 @@ var PARAM_LABEL = {
   barDepth: "p_bar_depth",
   stemWidth: "p_stem_width"
 };
-function shapePanel(box) {
+function shapePanel(box2) {
   const sh = S.shape;
   const rows = Object.entries(sh.params).map(([k, v]) => k === "corner" ? `<div class="sub-h">${t("p_corner")}</div>` + tiles("corner", CORNERS.map((c) => ({ value: c, label: t("c_" + c) })), v, "small") : `<div class="row"><span>${t(PARAM_LABEL[k])}</span><label><input type="number" min="1" step="1" data-sp="${k}" value="${v}"> cm</label></div>`);
   const ok = shapeAt([0, 0]) !== null;
-  box.innerHTML = `
+  box2.innerHTML = `
     ${tiles("shape", Object.keys(SHAPES).map((k) => ({ value: k, label: t("shape_" + k) })), sh.kind)}
     ${rows.join("")}
     <div class="row"><span></span><label><input id="sh-out" type="checkbox"${sh.outside ? " checked" : ""}> ${t("p_outside")}</label></div>
@@ -10667,7 +10728,7 @@ function shapePanel(box) {
     renderPanel();
     renderOverlay();
   };
-  box.querySelectorAll("[data-sp]").forEach((el2) => {
+  box2.querySelectorAll("[data-sp]").forEach((el2) => {
     el2.onchange = (e) => {
       const k = e.target.dataset.sp;
       sh.params[k] = k === "corner" ? e.target.value : Number(e.target.value);
@@ -10777,10 +10838,10 @@ function resize(w, o, from, width) {
   setCorner(o, frame2(w).L);
   if (o.sashes) o.sashes = sashes(o, o.outside || "left");
 }
-function openingToolPanel(box) {
+function openingToolPanel(box2) {
   const o = S.opening;
   const tab = opTab();
-  box.innerHTML = `
+  box2.innerHTML = `
     ${tiles("optype", (tab === "doors" ? DOOR_KINDS : WINDOW_KINDS).map((k) => ({ value: k, label: t("o_" + k) })), o.type)}
     <div class="row"><span>${t(o.type === "corner_window" ? "cw_here" : "op_width")}</span><label><input id="ot-width" type="number" min="10" step="1"
       value="${o.width || DEFAULT_WIDTH[o.type]}"> cm</label></div>
@@ -10794,7 +10855,7 @@ function openingToolPanel(box) {
     o.width2 = Number(e.target.value) || null;
   };
 }
-function openingPanel(box, w, o) {
+function openingPanel(box2, w, o) {
   const [s0] = innerRange(S.model, w);
   const row = (label, html) => `<div class="row"><span>${label}</span>${html}</div>`;
   const glazed = GLAZED.includes(o.type);
@@ -10802,7 +10863,7 @@ function openingPanel(box, w, o) {
     `${t("cover")} \xB7 ${esc4(sa)}`,
     `<input data-cover="${esc4(sa)}" value="${esc4(coverEntity(o.id, sa))}" placeholder="cover.\u2026">`
   )).join("") : row(t("cover"), `<input data-cover="" value="${esc4(coverEntity(o.id))}" placeholder="cover.\u2026">`);
-  box.innerHTML = `<h3>${t("o_" + o.type)}</h3>
+  box2.innerHTML = `<h3>${t("o_" + o.type)}</h3>
     ${tiles(
     "op-type",
     (WINDOW_KINDS.includes(o.type) ? WINDOW_KINDS : DOOR_KINDS).map((k) => ({ value: k, label: t("o_" + k) })),
@@ -10845,14 +10906,14 @@ function openingPanel(box, w, o) {
   if ($("op-side")) $("op-side").onclick = () => editOpening((w2, o2) => {
     o2.swing = o2.swing === "left" ? "right" : "left";
   });
-  box.querySelectorAll("[data-cover]").forEach((inp) => {
+  box2.querySelectorAll("[data-cover]").forEach((inp) => {
     inp.onchange = (e) => editOpening((w2, o2) => {
       const sash = e.target.dataset.cover, entity = e.target.value.trim();
       S.model.covers = (S.model.covers || []).filter((c) => !coverMatch(o2.id, sash)(c));
       if (entity) S.model.covers.push(sash ? { entity, window: o2.id, sash } : { entity, window: o2.id });
     });
   });
-  box.querySelectorAll("[data-pane-open]").forEach((sl) => {
+  box2.querySelectorAll("[data-pane-open]").forEach((sl) => {
     sl.onchange = (e) => editOpening((w2, o2) => {
       const k = o2.panes || 1;
       const op = [...paneOpen(o2, k)], i = Number(e.target.dataset.paneOpen);
@@ -10864,7 +10925,7 @@ function openingPanel(box, w, o) {
       }
     });
   });
-  box.querySelectorAll("[data-pane]").forEach((inp) => {
+  box2.querySelectorAll("[data-pane]").forEach((inp) => {
     inp.onchange = (e) => editOpening((w2, o2) => {
       const k = o2.panes || 1, W = o2.to - o2.from;
       const ps = Array.isArray(o2.pane_sizes) && o2.pane_sizes.length === k - 1 ? [...o2.pane_sizes] : Array(k - 1).fill(r26(W / k));
@@ -10886,7 +10947,7 @@ function openingPanel(box, w, o) {
     o2.contacts = e.target.checked ? Array.from({ length: k }, (_, i) => (o2.contacts || [])[i] || (i ? "" : first)) : [first];
     if (!o2.contacts.some(Boolean) && !e.target.checked) delete o2.contacts;
   });
-  box.querySelectorAll("[data-contact]").forEach((inp) => {
+  box2.querySelectorAll("[data-contact]").forEach((inp) => {
     inp.onchange = (e) => editOpening((w2, o2) => {
       const i = Number(e.target.dataset.contact), v = e.target.value.trim(), k = o2.panes || 1;
       const c = k > 1 ? Array.from({ length: k }, (_, j) => (o2.contacts || [])[j] || "") : o2.contacts ? [...o2.contacts] : [""];
@@ -11011,7 +11072,7 @@ function framePanel() {
     <div class="row"><button id="pl-start">${t("start_set")}</button>${c.start ? `<button id="pl-start-show">${t("start_show")}</button><button id="pl-start-del">${t("start_del")}</button>` : ""}</div>
     <div class="empty">${t("start_hint")}</div>`;
 }
-function frameWire(box) {
+function frameWire(box2) {
   const edit = (f) => {
     const before = snapshot();
     f(S.model.canvas = S.model.canvas || {});
@@ -11035,9 +11096,9 @@ function frameWire(box) {
   if ($("pl-start-del")) $("pl-start-del").onclick = () => edit((c) => {
     delete c.start;
   });
-  box.querySelectorAll("[data-margin]").forEach((inp) => {
+  box2.querySelectorAll("[data-margin]").forEach((inp) => {
     inp.onchange = () => edit((c) => {
-      const v = [...box.querySelectorAll("[data-margin]")].map((x) => Math.max(0, Number(x.value) || 0));
+      const v = [...box2.querySelectorAll("[data-margin]")].map((x) => Math.max(0, Number(x.value) || 0));
       c.margin = v.every((x) => x === v[0]) ? v[0] : v;
     });
   });
@@ -11076,18 +11137,18 @@ function swatches(key2, cur, withDefault = false) {
   const b = (c, label, cls = "") => `<button type="button" class="sw${cls}${(cur || "") === c ? " sel" : ""}" data-sw="${key2}" data-c="${c}" aria-label="${esc4(label)}" title="${esc4(label)}"${c ? ` style="background:${c}"` : ""}></button>`;
   return `<span class="swatches">${withDefault ? b("", t("col_default"), " none") : ""}${Object.entries(COLORS).map(([k, c]) => b(c, t("col_" + k))).join("")}<input type="color" data-sw="${key2}" value="${/^#[0-9a-f]{6}$/i.test(cur || "") ? cur : "#a07850"}" aria-label="${esc4(t("col_any"))}" title="${esc4(t("col_any"))}"></span>`;
 }
-function wireSwatches(box, f) {
-  box.querySelectorAll("button[data-sw]").forEach((b) => {
+function wireSwatches(box2, f) {
+  box2.querySelectorAll("button[data-sw]").forEach((b) => {
     b.onclick = () => f(b.dataset.sw, b.dataset.c);
   });
-  box.querySelectorAll("input[data-sw]").forEach((i) => {
+  box2.querySelectorAll("input[data-sw]").forEach((i) => {
     i.onchange = () => f(i.dataset.sw, i.value);
   });
 }
-function roomPanel(box, r) {
+function roomPanel(box2, r) {
   const poly = roomPoly(r);
   const row = (label, html) => `<div class="row"><span>${label}</span>${html}</div>`;
-  box.innerHTML = `<h3>${t("room_h")}</h3>
+  box2.innerHTML = `<h3>${t("room_h")}</h3>
     ${row(t("name"), `<input id="rm-name" value="${esc4(r.name || "")}">`)}
     ${row("ID", `<input id="rm-id" value="${esc4(r.id)}">`)}
     ${row(t("area"), `<b>${poly ? m2(area(poly)) + " m\xB2" : "\u2014"}</b>`)}
@@ -11110,7 +11171,7 @@ function roomPanel(box, r) {
     if (e.target.value) x.floor = { ...x.floor || {}, pattern: e.target.value };
     else delete x.floor;
   });
-  wireSwatches(box, (key2, c) => editRoom((x) => {
+  wireSwatches(box2, (key2, c) => editRoom((x) => {
     if (x.floor) {
       if (c) x.floor.color = c;
       else delete x.floor.color;
@@ -11183,19 +11244,19 @@ function areaEntities(areaId, entityArea, states, used) {
   return out;
 }
 async function areaPanel(r) {
-  const box = $("rm-area");
-  if (!box || !ha.connected) return;
+  const box2 = $("rm-area");
+  if (!box2 || !ha.connected) return;
   try {
     AREAS = AREAS || await ha.areas();
   } catch (e) {
-    box.innerHTML = `<div class="empty">${esc4(e.message)}</div>`;
+    box2.innerHTML = `<div class="empty">${esc4(e.message)}</div>`;
     return;
   }
   if (S.model.rooms[S.selRoom] !== r) return;
   const guess = r.area || (AREAS.areas.find((a) => norm(a.name) === norm(r.name)) || {}).id || "";
   const list = guess ? areaEntities(guess, AREAS.entityArea, ha.states, usedEntities(S.model)) : [];
   const auto = list.filter((x) => x.as !== "manual"), manual = list.filter((x) => x.as === "manual");
-  box.innerHTML = `<div class="row"><span>${t("ha_area")}</span><select id="rm-area-sel"><option value="">\u2014</option>${AREAS.areas.map((a) => `<option value="${esc4(a.id)}"${a.id === guess ? " selected" : ""}>${esc4(a.name)}</option>`).join("")}</select></div>` + (guess ? (auto.length ? `<button id="rm-area-add">${t("area_add", { n: auto.length })}</button>` : `<div class="empty">${t("area_none")}</div>`) + (manual.length ? `<div class="empty">${t("area_manual")}: ${manual.map((x) => esc4(x.entity)).join(", ")}</div>` : "") : "");
+  box2.innerHTML = `<div class="row"><span>${t("ha_area")}</span><select id="rm-area-sel"><option value="">\u2014</option>${AREAS.areas.map((a) => `<option value="${esc4(a.id)}"${a.id === guess ? " selected" : ""}>${esc4(a.name)}</option>`).join("")}</select></div>` + (guess ? (auto.length ? `<button id="rm-area-add">${t("area_add", { n: auto.length })}</button>` : `<div class="empty">${t("area_none")}</div>`) + (manual.length ? `<div class="empty">${t("area_manual")}: ${manual.map((x) => esc4(x.entity)).join(", ")}</div>` : "") : "");
   $("rm-area-sel").onchange = (e) => editRoom((x) => {
     if (e.target.value) x.area = e.target.value;
     else delete x.area;
@@ -11274,17 +11335,17 @@ function deviceAt(p2) {
       bd = d;
     }
   }
-  if (best) return best;
+  const device2 = (i) => ({ list: "devices", i, bulb: 0, p: anchor("devices", S.model.devices[i]) });
+  if (best) {
+    const top2 = best.list === "devices" ? topDeviceAt(S.model, p2, best.i) : null;
+    return top2 === null ? best : device2(top2);
+  }
   const li = (S.model.lights || []).findIndex((l) => isLineLight(l) && len5(sub7(onPolyline(l.rail, p2), p2)) <= r);
   if (li >= 0) return { list: "lights", i: li, bulb: 0, p: anchor("lights", S.model.lights[li]) };
   const tree = (S.model.lights || []).findIndex((l) => l.kind === "christmas_tree" && len5(sub7(p2, l.bulbs[0])) <= (l.size || 120) / 2);
   if (tree >= 0) return { list: "lights", i: tree, bulb: 0, p: anchor("lights", S.model.lights[tree]) };
-  const list = S.model.devices || [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const h = list[i].hit;
-    if (h && p2[0] >= h[0] && p2[0] <= h[0] + h[2] && p2[1] >= h[1] && p2[1] <= h[1] + h[3]) return { list: "devices", i, bulb: 0, p: anchor("devices", list[i]) };
-  }
-  return null;
+  const top = topDeviceAt(S.model, p2);
+  return top === null ? null : device2(top);
 }
 var camRad = (deg) => deg * Math.PI / 180;
 function cameraHandles(c) {
@@ -11515,6 +11576,14 @@ function deleteDevice() {
   renderPanel();
   renderOverlay();
 }
+function orderDevice(how) {
+  const sd = selDevice();
+  if (!sd || sd.list !== "devices") return;
+  const before = snapshot(), i = reorderDevice(S.model, sd.i, how);
+  if (i === sd.i) return;
+  S.selDev = { ...S.selDev, i };
+  commit(before);
+}
 function field(label, key2, value, kind = "text", extra = "") {
   if (kind === "check") return `<div class="row"><span></span><label><input data-df="${key2}" type="checkbox"${value ? " checked" : ""}> ${label}</label></div>`;
   return `<div class="row"><span>${label}</span><input data-df="${key2}" type="${kind}" value="${esc4(value ?? "")}" ${extra}></div>`;
@@ -11543,25 +11612,25 @@ function drawnIcon(parts, size) {
     stroke-linejoin="round" aria-hidden="true">${drawnShape(parts, w, d)}</svg>`;
 }
 var DRAW_ICON = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4 11-11 3 3-11 11z M14 7l3 3"/></svg>';
-function furniturePalette(box) {
+function furniturePalette(box2) {
   if (!S.palOpenF) S.palOpenF = new Set(S.furn.kind === "_draw" || S.furn.kind.startsWith("lib:") ? ["f_mine"] : Object.keys(FURNITURE_GROUPS).filter((g) => FURNITURE_GROUPS[g].includes(S.furn.kind)));
   const mine = S.model.furniture_library || [];
   const openMine = S.palOpenF.has("f_mine");
-  box.innerHTML = `<button type="button" class="pal-h fold${openMine ? " open" : ""}" data-fgroup="f_mine">${t("f_mine")}<span>${mine.length}</span></button>` + (openMine ? tiles("furn", [
+  box2.innerHTML = `<button type="button" class="pal-h fold${openMine ? " open" : ""}" data-fgroup="f_mine">${t("f_mine")}<span>${mine.length}</span></button>` + (openMine ? tiles("furn", [
     { value: "_draw", label: t("fu__draw"), svg: DRAW_ICON },
     ...mine.map((x) => ({ value: "lib:" + esc4(x.id), label: esc4(x.name || x.id), svg: drawnIcon(x.parts, x.size) }))
   ], S.furn.kind) : "") + (S.furn.kind === "_draw" ? sketchPanel() : "") + Object.entries(FURNITURE_GROUPS).map(([g, list]) => {
     const open = S.palOpenF.has(g);
     return `<button type="button" class="pal-h fold${open ? " open" : ""}" data-fgroup="${g}">${t(g)}<span>${list.length}</span></button>` + (open ? tiles("furn", list.map((k) => ({ value: k, label: t("fu_" + k), svg: pieceIcon(k) })), S.furn.kind) : "");
   }).join("") + `<div class="empty">${t("furn_hint")}</div>`;
-  box.querySelectorAll("[data-fgroup]").forEach((h) => {
+  box2.querySelectorAll("[data-fgroup]").forEach((h) => {
     h.onclick = () => {
       const g = h.dataset.fgroup;
       S.palOpenF.has(g) ? S.palOpenF.delete(g) : S.palOpenF.add(g);
-      furniturePalette(box);
+      furniturePalette(box2);
     };
   });
-  if (S.furn.kind === "_draw") wireSketch(box);
+  if (S.furn.kind === "_draw") wireSketch(box2);
 }
 function sketchPanel() {
   const k = S.sketch;
@@ -11570,13 +11639,13 @@ function sketchPanel() {
     <div class="row"><span>${t("sk_count", { n: k.parts.length })}</span><span class="turn"><button id="sk-undo"${k.parts.length ? "" : " disabled"}>${t("sk_undo")}</button><button id="sk-clear"${k.parts.length ? "" : " disabled"}>${t("sk_clear")}</button></span></div>
     <button id="sk-done" class="primary"${k.parts.length ? "" : " disabled"}>${t("sk_done")}</button></div>`;
 }
-function wireSketch(box) {
-  const d = box.querySelector("#sk-detail");
+function wireSketch(box2) {
+  const d = box2.querySelector("#sk-detail");
   if (d) d.onchange = () => {
     S.sketch.detail = d.checked;
   };
   const on = (id, f) => {
-    const b = box.querySelector("#" + id);
+    const b = box2.querySelector("#" + id);
     if (b) b.onclick = f;
   };
   on("sk-undo", () => {
@@ -11815,22 +11884,24 @@ function customParts(p2) {
     host.remove();
   }
 }
+var ORDER_BUTTONS = [["back", "\u2913", "Shift+["], ["down", "\u2193", "["], ["up", "\u2191", "]"], ["front", "\u2912", "Shift+]"]];
+function orderButtons(prefix, off = () => false) {
+  return `<div class="row"><span>${t("order")}</span><span class="turn">${ORDER_BUTTONS.map(([how, sign, key2]) => `<button id="${prefix}-${how}" title="${key2}"${off(how) ? " disabled" : ""}>${sign}</button>`).join("")}</span></div>`;
+}
 function orderRow(grouped, many) {
-  return `<div class="row"><span>${t("order")}</span><span class="turn">
-      <button id="fo-back" title="Shift+[">\u2913</button><button id="fo-down" title="[">\u2193</button>
-      <button id="fo-up" title="]">\u2191</button><button id="fo-front" title="Shift+]">\u2912</button></span></div>
+  return `${orderButtons("fo")}
     ${many && !grouped ? `<button id="fg-group" title="Ctrl+G">${t("group")}</button>` : ""}
     ${grouped ? `<button id="fg-ungroup" title="Ctrl+Shift+G">${t("ungroup")}</button>` : ""}`;
 }
 function wireOrder() {
-  for (const [id, how] of [["fo-back", "back"], ["fo-down", "down"], ["fo-up", "up"], ["fo-front", "front"]]) $(id).onclick = () => orderPieces(how);
+  for (const [how] of ORDER_BUTTONS) $("fo-" + how).onclick = () => orderPieces(how);
   if ($("fg-group")) $("fg-group").onclick = groupPieces;
   if ($("fg-ungroup")) $("fg-ungroup").onclick = ungroupPieces;
 }
-function furnitureGroupPanel(box, idx) {
+function furnitureGroupPanel(box2, idx) {
   const list = idx.map((i) => S.model.furniture[i]);
   const grouped = list.every((f) => f.group && f.group === list[0].group);
-  box.innerHTML = `<h3>${grouped ? t("group_h", { n: list.length }) : t("pieces_n", { n: list.length })}</h3>
+  box2.innerHTML = `<h3>${grouped ? t("group_h", { n: list.length }) : t("pieces_n", { n: list.length })}</h3>
     <div class="empty">${list.map((f) => esc4(f.kind === "custom" ? f.id : t("fu_" + f.kind))).join(", ")}</div>
     <div class="row"><span>${t("turn")}</span><span class="turn"><button id="fu-ccw" title="Shift+R">\u21BA 90\xB0</button><button id="fu-cw" title="R">\u21BB 90\xB0</button></span></div>
     ${orderRow(grouped, true)}
@@ -11841,11 +11912,11 @@ function furnitureGroupPanel(box, idx) {
   $("fu-del").onclick = deletePiece;
   wireOrder();
 }
-function furniturePanel(box, p2) {
+function furniturePanel(box2, p2) {
   const room = p2.room ? esc4((S.model.rooms.find((r) => r.id === p2.room) || {}).name || p2.room) : "\u2014";
   const custom = p2.kind === "custom", drawn = p2.kind === "drawn";
   const saved2 = drawn && (S.model.furniture_library || []).some((x) => x.id === p2.lib);
-  box.innerHTML = `<h3>${custom ? esc4(p2.id) : drawn ? esc4(p2.name || t("fu_drawn")) : t("fu_" + p2.kind)}</h3>
+  box2.innerHTML = `<h3>${custom ? esc4(p2.id) : drawn ? esc4(p2.name || t("fu_drawn")) : t("fu_" + p2.kind)}</h3>
     ${drawn ? `<div class="row"><span>${t("lib_name")}</span><input id="fu-name" value="${esc4(p2.name || "")}" placeholder="${esc4(t("fu_drawn"))}"></div>
       <button id="fu-lib"${saved2 ? " disabled" : ""}>${saved2 ? t("lib_saved") : t("lib_save")}</button>` : ""}
     ${custom ? `<div class="empty">${t("fu_custom")}</div>` : ""}
@@ -11861,7 +11932,7 @@ function furniturePanel(box, p2) {
     <div class="sub-h">${t("note")}</div><textarea id="fu-note" rows="${p2.note ? 6 : 2}">${esc4(p2.note || "")}</textarea>
     <button id="fu-del" class="danger">${t("delete_piece")}</button>`;
   wireOrder();
-  wireSwatches(box, (key2, c) => editPiece((q) => {
+  wireSwatches(box2, (key2, c) => editPiece((q) => {
     if (c) q.color = c;
     else delete q.color;
   }));
@@ -11901,17 +11972,17 @@ function furniturePanel(box, p2) {
   });
   $("fu-del").onclick = deletePiece;
 }
-function devicePalette(box) {
+function devicePalette(box2) {
   if (!S.palOpen) S.palOpen = new Set(Object.keys(DEVICE_GROUPS).filter((g) => DEVICE_GROUPS[g].includes(S.dev.type)));
-  box.innerHTML = Object.entries(DEVICE_GROUPS).map(([g, list]) => {
+  box2.innerHTML = Object.entries(DEVICE_GROUPS).map(([g, list]) => {
     const open = S.palOpen.has(g);
     return `<button type="button" class="pal-h fold${open ? " open" : ""}" data-group="${g}">${t(g)}<span>${list.length}</span></button>` + (open ? tiles("dev", list.map((k) => ({ value: k, label: t("d_" + k), icon: devIcon(k) })), S.dev.type) : "");
   }).join("") + `<div class="empty">${t(S.dev.type === "rail" ? "dev_hint_rail" : LINE_LIGHTS.includes(S.dev.type) ? "dev_hint_line" : TWO_POINT.includes(S.dev.type) ? "dev_hint2" : "dev_hint")}</div>`;
-  box.querySelectorAll("[data-group]").forEach((h) => {
+  box2.querySelectorAll("[data-group]").forEach((h) => {
     h.onclick = () => {
       const g = h.dataset.group;
       S.palOpen.has(g) ? S.palOpen.delete(g) : S.palOpen.add(g);
-      devicePalette(box);
+      devicePalette(box2);
     };
   });
 }
@@ -11926,7 +11997,7 @@ function setBeam(y, v) {
   y.beam = a;
   if (y.beam_dir === void 0 && !(y.bulbs && y.bulbs.length)) y.beam_dir = 0;
 }
-function devicePanel(box) {
+function devicePanel(box2) {
   const sd = selDevice();
   let form = "";
   const sets = {};
@@ -12205,10 +12276,14 @@ function devicePanel(box) {
       form += id();
     }
     if (rotatable(sd)) form += `<div class="row"><span>${t("turn")}</span><span class="turn"><button id="dv-ccw" title="Shift+R">\u21BA 90\xB0</button><button id="dv-cw" title="R">\u21BB 90\xB0</button></span></div>`;
+    if (sd.list === "devices") {
+      const { below, above } = stackOf(S.model, sd.i);
+      if (below.length || above.length) form += orderButtons("do", (how) => !(how === "up" || how === "front" ? above : below).length);
+    }
     form += `<button id="dv-del" class="danger">${t("delete_device")}</button>`;
   }
-  box.innerHTML = form;
-  box.querySelectorAll("textarea[data-nt]").forEach((ta) => {
+  box2.innerHTML = form;
+  box2.querySelectorAll("textarea[data-nt]").forEach((ta) => {
     ta.onchange = () => editDevice((y) => {
       const v = ta.value.replace(/\s+$/, "");
       if (v) y[ta.dataset.nt] = v;
@@ -12216,24 +12291,25 @@ function devicePanel(box) {
       else delete y[ta.dataset.nt];
     });
   });
-  if (sd && sd.list === "notes") wireSwatches(box, (k, c) => editDevice((y) => {
+  if (sd && sd.list === "notes") wireSwatches(box2, (k, c) => editDevice((y) => {
     if (c) y.color = c;
     else delete y.color;
   }));
-  box.querySelectorAll("[data-df]").forEach((inp) => {
+  box2.querySelectorAll("[data-df]").forEach((inp) => {
     inp.onchange = (e) => {
       const k = e.target.dataset.df, v = e.target.type === "checkbox" ? e.target.checked : e.target.value.trim();
       editDevice((y) => sets[k](y, v));
     };
   });
+  for (const [how] of ORDER_BUTTONS) if ($("do-" + how)) $("do-" + how).onclick = () => orderDevice(how);
   if ($("dv-del")) $("dv-del").onclick = deleteDevice;
   if ($("dv-unstack")) $("dv-unstack").onclick = unstack;
-  box.querySelectorAll("[data-rdel]").forEach((bt) => {
+  box2.querySelectorAll("[data-rdel]").forEach((bt) => {
     bt.onclick = () => editDevice((y) => {
       y.items.splice(Number(bt.dataset.rdel), 1);
     });
   });
-  box.querySelectorAll("[data-rout]").forEach((bt) => {
+  box2.querySelectorAll("[data-rout]").forEach((bt) => {
     bt.onclick = () => rackOut(Number(bt.dataset.rout));
   });
   if ($("dv-cw")) $("dv-cw").onclick = () => rotateSelected(90);
@@ -12250,14 +12326,14 @@ function devicePanel(box) {
   };
   if ($("dv-flip")) $("dv-flip").onclick = () => rotateSelected(90);
   if ($("dv-merge")) $("dv-merge").onclick = mergeLights;
-  box.querySelectorAll("[data-bsel]").forEach((bt) => {
+  box2.querySelectorAll("[data-bsel]").forEach((bt) => {
     bt.onclick = () => {
       S.selDev.bulb = Number(bt.dataset.bsel);
       renderPanel();
       renderOverlay();
     };
   });
-  box.querySelectorAll("[data-bdel]").forEach((bt) => {
+  box2.querySelectorAll("[data-bdel]").forEach((bt) => {
     bt.onclick = () => {
       const k = Number(bt.dataset.bdel);
       editDevice((y) => {
@@ -12268,7 +12344,7 @@ function devicePanel(box) {
       renderOverlay();
     };
   });
-  box.querySelectorAll("[data-bsplit]").forEach((bt) => {
+  box2.querySelectorAll("[data-bsplit]").forEach((bt) => {
     bt.onclick = () => splitBulb(Number(bt.dataset.bsplit));
   });
   function splitBulb(k) {
@@ -12355,9 +12431,9 @@ function setUnderlay(src) {
   };
   img.src = src;
 }
-function underlayPanel(box) {
+function underlayPanel(box2) {
   const u = S.underlay;
-  box.innerHTML = `<button id="b-under">${t(u ? "underlay_replace" : "underlay_load")}</button>
+  box2.innerHTML = `<button id="b-under">${t(u ? "underlay_replace" : "underlay_load")}</button>
     ${u ? `<div class="row"><span>${t("opacity")}</span><input id="ul-op" type="range" min="0.1" max="1" step="0.05" value="${u.opacity}"></div>
       <div class="row"><span>${t("plan_opacity")}</span><input id="ul-plan-op" type="range" min="0" max="1" step="0.05" value="${u.planOpacity ?? 0.6}"></div>
       <div class="row"><span>${t("cal_dist")}</span><label><input id="ul-dist" type="number" min="1" step="1" value="${S.cal && S.cal.dist || 500}"> cm</label></div>
@@ -13337,6 +13413,11 @@ window.addEventListener("keydown", (ev) => {
     ev.shiftKey ? ungroupPieces() : groupPieces();
     return;
   }
+  if (selDevice() && "[]{}".includes(k)) {
+    const all = ev.shiftKey || k === "{" || k === "}";
+    orderDevice(k === "]" || k === "}" ? all ? "front" : "up" : all ? "back" : "down");
+    return;
+  }
   if (S.selFurn !== null && (k === "]" || k === "}")) {
     orderPieces(ev.shiftKey || k === "}" ? "front" : "up");
     return;
@@ -13822,11 +13903,11 @@ function gardenTile(k) {
   const body = GARDEN_PLANTS.includes(k) ? `<circle cx="12" cy="12" r="${k === "tree" ? 8 : 5}" fill="${c}" stroke="currentColor"/>` : GARDEN_LINES.includes(k) ? `<path d="M3 17 L10 8 L21 12" fill="none" stroke="${c}" stroke-width="${k === "hedge" ? 4 : 2}" stroke-dasharray="${k === "fence" ? "3 1.5" : ""}"/>` : k === "plot" ? `<rect x="3" y="5" width="18" height="14" fill="none" stroke="${c}" stroke-dasharray="4 2 1 2"/>` : `<rect x="3" y="5" width="18" height="14" rx="1.5" fill="${c}" stroke="none"/>`;
   return `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 }
-function gardenToolPanel(box) {
+function gardenToolPanel(box2) {
   const g = S.gard;
   const group = (key2, list) => `<div class="pal-h">${t(key2)}</div>` + tiles("gd-kind", list.map((k) => ({ value: k, label: t("gd_" + k), svg: gardenTile(k) })), g.kind, "small");
   const area2 = GARDEN_AREAS.includes(g.kind);
-  box.innerHTML = group("gd_areas", GARDEN_AREAS) + group("gd_lines", GARDEN_LINES) + group("gd_plants", GARDEN_PLANTS) + (area2 ? tiles("gd-mode", [{ value: "rect", label: t("gd_rect"), icon: "shape" }, { value: "poly", label: t("gd_poly"), icon: "rooms" }], g.mode, "small") : "") + `<div class="empty">${t(GARDEN_PLANTS.includes(g.kind) ? "gd_hint_plant" : !area2 ? "gd_hint_line" : g.mode === "rect" ? "gd_hint_rect" : "gd_hint_poly")}</div>`;
+  box2.innerHTML = group("gd_areas", GARDEN_AREAS) + group("gd_lines", GARDEN_LINES) + group("gd_plants", GARDEN_PLANTS) + (area2 ? tiles("gd-mode", [{ value: "rect", label: t("gd_rect"), icon: "shape" }, { value: "poly", label: t("gd_poly"), icon: "rooms" }], g.mode, "small") : "") + `<div class="empty">${t(GARDEN_PLANTS.includes(g.kind) ? "gd_hint_plant" : !area2 ? "gd_hint_line" : g.mode === "rect" ? "gd_hint_rect" : "gd_hint_poly")}</div>`;
 }
 function gardenClick(p2) {
   const g = S.gard, kind = g.kind;
@@ -13902,10 +13983,10 @@ function gardenAt(p2) {
   });
   return best;
 }
-function gardenPanel(box, g) {
+function gardenPanel(box2, g) {
   const row = (label, html) => `<div class="row"><span>${label}</span>${html}</div>`;
   const kinds = gardenGroup(g.kind);
-  box.innerHTML = `<h3>${t("gd_" + g.kind)}</h3>` + tiles("gd-retype", kinds.map((k) => ({ value: k, label: t("gd_" + k), svg: gardenTile(k) })), g.kind, "small") + (g.points ? row(t("area"), `<b>${m2(area(g.points))} m\xB2</b>`) : "") + (g.line ? row(t("gd_length"), `<b>${fmt2(g.line.slice(1).reduce((a, q, k) => a + len5(sub7(q, g.line[k])), 0) / 100)} m</b>`) : "") + (g.at ? row(t("gd_diameter"), `<input id="gd-d" type="number" min="20" step="10" value="${2 * (g.r || PLANT_R[g.kind])}"> cm`) : "") + (g.kind === "hedge" ? row(t("gd_width"), `<input id="gd-w" type="number" min="10" step="10" value="${g.width || HEDGE_W}"> cm`) : "") + `<div class="empty">${t("gd_edit_hint")}</div><button id="gd-del" class="danger">${t("delete_device")}</button>`;
+  box2.innerHTML = `<h3>${t("gd_" + g.kind)}</h3>` + tiles("gd-retype", kinds.map((k) => ({ value: k, label: t("gd_" + k), svg: gardenTile(k) })), g.kind, "small") + (g.points ? row(t("area"), `<b>${m2(area(g.points))} m\xB2</b>`) : "") + (g.line ? row(t("gd_length"), `<b>${fmt2(g.line.slice(1).reduce((a, q, k) => a + len5(sub7(q, g.line[k])), 0) / 100)} m</b>`) : "") + (g.at ? row(t("gd_diameter"), `<input id="gd-d" type="number" min="20" step="10" value="${2 * (g.r || PLANT_R[g.kind])}"> cm`) : "") + (g.kind === "hedge" ? row(t("gd_width"), `<input id="gd-w" type="number" min="10" step="10" value="${g.width || HEDGE_W}"> cm`) : "") + `<div class="empty">${t("gd_edit_hint")}</div><button id="gd-del" class="danger">${t("delete_device")}</button>`;
   if ($("gd-d")) $("gd-d").onchange = (e) => editGarden((x) => {
     x.r = Math.max(10, Number(e.target.value) / 2 || PLANT_R[x.kind]);
   });
@@ -13962,8 +14043,8 @@ async function exportPlan(kind) {
   if (!probe) return;
   const fit2 = pdf ? pickScale(probe[2], probe[3], kind.slice(4)) : null;
   const s = pdf ? 50 / fit2.scale : 0.6;
-  const box = exportBox(s);
-  const W = Math.round(box[2] * s), Hd = Math.round(box[3] * s), TH = 80;
+  const box2 = exportBox(s);
+  const W = Math.round(box2[2] * s), Hd = Math.round(box2[3] * s), TH = 80;
   $("st-msg").textContent = t("ex_busy");
   const m = { ...S.model, canvas: { ...S.model.canvas, rotate: 0, viewBox: void 0, sheet: void 0 } };
   if (S.floor >= 0) {
@@ -13971,7 +14052,7 @@ async function exportPlan(kind) {
     if (v.length) m.furniture = [...m.furniture || [], ...v];
   }
   const doc = new DOMParser().parseFromString(generateSvg(m, { furniture: S.floor < 0 ? S.furniture : "" }), "image/svg+xml").documentElement;
-  for (const [k2, v] of Object.entries({ x: 0, y: 0, width: W, height: Hd, viewBox: box.map((v2) => v2 / cmPerSvg()).join(" "), preserveAspectRatio: "none" })) doc.setAttribute(k2, v);
+  for (const [k2, v] of Object.entries({ x: 0, y: 0, width: W, height: Hd, viewBox: box2.map((v2) => v2 / cmPerSvg()).join(" "), preserveAspectRatio: "none" })) doc.setAttribute(k2, v);
   const plan = new XMLSerializer().serializeToString(doc);
   const ov = overlayFor(s);
   const area2 = S.model.rooms.reduce((a, r) => {
@@ -13980,12 +14061,12 @@ async function exportPlan(kind) {
   }, 0);
   const name = S.house && S.house.name || t("plan");
   const fg = light2 ? "#1d2633" : "#e9eef5", fg2 = light2 ? "#5b6a80" : "#9aa9bd", bg = light2 ? "#ffffff" : "#131a24";
-  const bar = barLength(Math.min(box[2] * 0.3, 1e3)), barPx = bar * s;
+  const bar = barLength(Math.min(box2[2] * 0.3, 1e3)), barPx = bar * s;
   const info = [floorName(S.floor), t("ex_area", { a: m2(area2) }), (/* @__PURE__ */ new Date()).toLocaleDateString(LOCALE)].join(" \xB7 ");
   const tx = (x, y, size, fill, text, anchor2 = "start", weight = 400) => `<text x="${x}" y="${y}" font-family="system-ui, sans-serif" font-size="${size}" fill="${fill}" text-anchor="${anchor2}" font-weight="${weight}">${esc4(text)}</text>`;
   const ticks = [0, 1].map((i) => `<rect x="${W - 20 - barPx + i * barPx / 2}" y="${Hd + 46}" width="${barPx / 2}" height="7" fill="${i ? bg : fg}" stroke="${fg}" stroke-width="1"/>`).join("");
   const title = `<rect x="0" y="${Hd}" width="${W}" height="${TH}" fill="${bg}"/><line x1="20" y1="${Hd + 12}" x2="${W - 20}" y2="${Hd + 12}" stroke="${fg2}" stroke-width="1"/>` + tx(20, Hd + 38, 18, fg, name, "start", 600) + tx(20, Hd + 60, 12, fg2, info) + (pdf ? tx(W - 20, Hd + 34, 14, fg, t("ex_scale", { s: fit2.scale }), "end", 600) : "") + ticks + tx(W - 20 - barPx, Hd + 70, 11, fg2, "0", "middle") + tx(W - 20, Hd + 70, 11, fg2, bar >= 100 ? bar / 100 + " m" : bar + " cm", "middle");
-  const drawing = `<rect width="${W}" height="${Hd}" fill="#1b2433"/>${plan}<svg x="0" y="0" width="${W}" height="${Hd}" viewBox="${box.join(" ")}" preserveAspectRatio="none"><style>${EXPORT_CSS}</style>${ov}</svg>`;
+  const drawing = `<rect width="${W}" height="${Hd}" fill="#1b2433"/>${plan}<svg x="0" y="0" width="${W}" height="${Hd}" viewBox="${box2.join(" ")}" preserveAspectRatio="none"><style>${EXPORT_CSS}</style>${ov}</svg>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${Hd + TH}" viewBox="0 0 ${W} ${Hd + TH}">${light2 ? lightSvg(drawing) : drawing}${title}</svg>`;
   const k = pdf ? 1.575 : 2;
   const img = new Image();

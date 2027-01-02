@@ -53,6 +53,8 @@ can *stop the light* (a glass wall) or let it through.
   (Alt while dragging: always to the wall, Shift: exactly where you point). R turns it.
 - Each one asks for the entities it needs - e.g. a thermostat its `climate` entity and, optionally, a separate
   temperature sensor; a plug its switch and its power sensor (its reading is shown by it).
+- Devices in one place (an oven on a microwave on a motion sensor): *Order* in the panel, or `[` `]`, moves the selected
+  one below / above the next one, with Shift all the way. A click in the editor and a tap on the card take the one on top.
 
 ### Lights
 

@@ -1068,7 +1068,8 @@ function segments(model, withDividers) {
     if (withDividers === "light" && !d.blocks_light) continue;
     segs.push({ a: d.a, b: d.b, h: 0 });
   }
-  return reach(segs.filter((s) => Math.hypot(...sub(s.b, s.a)) > EPS));
+  const real = segs.filter((s) => Math.hypot(...sub(s.b, s.a)) > EPS);
+  return reach(reach([...real, ...steps(real)]));
 }
 var SHORT = 5;
 function meets(s, o) {
@@ -1086,6 +1087,22 @@ function meets(s, o) {
     if (t > -1e-9 && t < 1 + 1e-9 && u > -1e-9 && u < 1 + 1e-9) pts3.push(add(s.a, mul(d, t)));
   }
   return pts3;
+}
+function steps(segs) {
+  const out = [];
+  segs.forEach((s, i) => {
+    for (const o of segs.slice(i + 1)) {
+      if (!s.h || !o.h) continue;
+      const d = sub(s.b, s.a), e = sub(o.b, o.a);
+      if (Math.abs(cross(d, e)) > 0.2 * Math.hypot(...d) * Math.hypot(...e)) continue;
+      for (const [p2, q] of [[s.a, s.b], [s.b, s.a]]) for (const [n7, m] of [[o.a, o.b], [o.b, o.a]]) {
+        const dd = Math.hypot(...sub(n7, p2));
+        if (dd <= EPS || dd > Math.max(s.h, o.h) + SHORT || sub(q, p2)[0] * sub(m, n7)[0] + sub(q, p2)[1] * sub(m, n7)[1] > 0) continue;
+        out.push({ a: [...p2], b: [...n7], h: 0 });
+      }
+    }
+  });
+  return out;
 }
 function reach(segs) {
   const out = segs.map((s) => ({ ...s }));
@@ -1128,29 +1145,32 @@ function reach(segs) {
   }
   return out;
 }
+var JOINT = EPS * 5;
 function split(segs) {
   const out = [];
   for (const s of segs) {
     const d = sub(s.b, s.a), L2 = d[0] * d[0] + d[1] * d[1];
-    const ts = [0, 1];
+    const cuts = [{ t: 0, p: s.a }, { t: 1, p: s.b }];
+    const near2 = (p2, q) => Math.hypot(...sub(p2, q)) <= JOINT;
+    const cut2 = (t, p2) => {
+      if (!cuts.some((c) => near2(c.p, p2))) cuts.push({ t, p: p2 });
+    };
     for (const o of segs) {
       if (o === s) continue;
       for (const p2 of [o.a, o.b]) {
         const t2 = ((p2[0] - s.a[0]) * d[0] + (p2[1] - s.a[1]) * d[1]) / L2;
-        if (t2 <= 0 || t2 >= 1) continue;
-        const q = add(s.a, mul(d, t2));
-        if (Math.hypot(...sub(q, p2)) <= EPS * 5) ts.push(t2);
+        if (t2 > 0 && t2 < 1 && near2(add(s.a, mul(d, t2)), p2)) cut2(t2, p2);
       }
       const e = sub(o.b, o.a), c = cross(d, e);
       if (Math.abs(c) < 1e-9) continue;
       const t = cross(sub(o.a, s.a), e) / c, u = cross(sub(o.a, s.a), d) / c;
-      if (t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9) ts.push(t);
+      if (t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9) {
+        const q = add(s.a, mul(d, t));
+        if (!near2(q, o.a) && !near2(q, o.b)) cut2(t, q);
+      }
     }
-    ts.sort((x, y) => x - y);
-    for (let i = 0; i + 1 < ts.length; i++) {
-      if (ts[i + 1] - ts[i] < 1e-9) continue;
-      out.push({ a: add(s.a, mul(d, ts[i])), b: add(s.a, mul(d, ts[i + 1])), h: s.h });
-    }
+    cuts.sort((x, y) => x.t - y.t);
+    for (let i = 0; i + 1 < cuts.length; i++) out.push({ a: cuts[i].p, b: cuts[i + 1].p, h: s.h });
   }
   return out;
 }
@@ -1159,7 +1179,14 @@ function faces(model, { withDividers = true } = {}) {
   const nodes = /* @__PURE__ */ new Map();
   const node = (p2) => {
     const k = key(p2);
-    if (!nodes.has(k)) nodes.set(k, { p: p2, out: [] });
+    if (!nodes.has(k)) {
+      let n7 = null;
+      for (const x of nodes.values()) if (Math.hypot(...sub(x.p, p2)) <= JOINT) {
+        n7 = x;
+        break;
+      }
+      nodes.set(k, n7 || { p: p2, out: [], id: nodes.size });
+    }
     return nodes.get(k);
   };
   const edges = [];
@@ -1167,7 +1194,7 @@ function faces(model, { withDividers = true } = {}) {
   for (const s of segs) {
     const A = node(s.a), B = node(s.b);
     if (A === B) continue;
-    const k = [key(s.a), key(s.b)].sort().join("|");
+    const k = A.id < B.id ? `${A.id}|${B.id}` : `${B.id}|${A.id}`;
     if (seen.has(k)) continue;
     seen.add(k);
     const e1 = { from: A, to: B, h: s.h }, e2 = { from: B, to: A, h: s.h };
@@ -2507,10 +2534,10 @@ function inside(px, py, pts3) {
   }
   return c;
 }
-function visibility(px, py, segs, R, steps = 72, beam = null) {
+function visibility(px, py, segs, R, steps2 = 72, beam = null) {
   const near2 = segs.filter((s) => nearest(px, py, s).d < R);
   let angles = [];
-  for (let i = 0; i < steps; i++) angles.push(i / steps * Math.PI * 2 - Math.PI);
+  for (let i = 0; i < steps2; i++) angles.push(i / steps2 * Math.PI * 2 - Math.PI);
   const inBeam = (a) => {
     if (!beam) return true;
     let d = (a * 180 / Math.PI - beam.dir) % 360;
@@ -3525,6 +3552,33 @@ function signalLayers(points, { angle = 0, paint = (c) => c, r = 46 } = {}) {
   };
 }
 
+// card/dim.js
+var NO_LEVEL = /* @__PURE__ */ new Set(["onoff", "unknown"]);
+function dimmable(s) {
+  if (!s || !String(s.entity_id || "").startsWith("light.") || s.state !== "on" && s.state !== "off") return false;
+  const modes = s.attributes && s.attributes.supported_color_modes;
+  return Array.isArray(modes) ? modes.some((m) => !NO_LEVEL.has(m)) : typeof (s.attributes || {}).brightness === "number";
+}
+function levelPercent(s) {
+  if (!s || s.state !== "on") return 0;
+  const b = s.attributes && s.attributes.brightness;
+  return typeof b === "number" ? Math.max(1, Math.min(100, Math.round(b / 255 * 100))) : 100;
+}
+function dimTrack(x, level, width, min, max) {
+  return Math.max(min, Math.min(x - level / 100 * width, max - width));
+}
+function dragReach(share, edgeRoom, dead) {
+  return Math.min(share >= 3 * dead ? share : dead + share, Math.max(edgeRoom, dead + 4));
+}
+function dragPercent(from, dx, left, right, dead = 0) {
+  const go = Math.max(0, Math.abs(dx) - dead);
+  const v = dx < 0 ? from - go / Math.max(1, left - dead) * from : from + go / Math.max(1, right - dead) * (100 - from);
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+function levelBack(memo, s, slack = 15e3) {
+  return memo && s && s.state === "off" && !(Date.parse(s.last_changed) > memo.at + slack) ? memo.brightness : null;
+}
+
 // card/rules.js
 var NAMED = {
   red: "#e53935",
@@ -4048,7 +4102,7 @@ function backCloses(key2, onBack) {
 // card/card.js
 var CARD_NAME = "living-floorplan-card";
 var OLD_CARD_NAME = "house-floorplan-card";
-var VERSION = "1.0.13";
+var VERSION = "1.1.0";
 var LOADED_FROM = (() => {
   try {
     return new URL(import.meta.url);
@@ -4074,6 +4128,9 @@ var STRINGS = {
     g_close: "close",
     g_stop: "stop",
     g_info: "details",
+    g_dim: "dim",
+    dim_details: "Details",
+    dim_level: "Brightness",
     g_stats: "statistics",
     g_door: "open the door",
     undo: "Undo",
@@ -4207,6 +4264,9 @@ var STRINGS = {
     g_close: "zamknij",
     g_stop: "zatrzymaj",
     g_info: "szczeg\xF3\u0142y",
+    g_dim: "przyciemnij",
+    dim_details: "Szczeg\xF3\u0142y",
+    dim_level: "Jasno\u015B\u0107",
     g_stats: "statystyki",
     g_door: "otw\xF3rz drzwi",
     undo: "Cofnij",
@@ -4342,6 +4402,9 @@ var STRINGS = {
     g_close: "schlie\xDFen",
     g_stop: "stoppen",
     g_info: "Details",
+    g_dim: "dimmen",
+    dim_details: "Details",
+    dim_level: "Helligkeit",
     g_stats: "Statistik",
     g_door: "T\xFCr \xF6ffnen",
     undo: "R\xFCckg\xE4ngig",
@@ -4483,6 +4546,13 @@ function coverTapWord(st) {
 var HIT_PX = 24;
 var DRAG_PX = 10;
 var HOLD_MS = 500;
+var DIM_EDGE_PX = 6;
+var DIM_PAD_PX = 13;
+var DIM_KNOB_PX = 22;
+var DIM_REACH_PX = 18;
+var DIM_DEAD_PX = 6;
+var DIM_SEND_MS = 250;
+var DIM_IDLE_MS = 6e3;
 var MAX_ZOOM = 8;
 var MIN_ZOOM = 0.5;
 var RECORDER_DAYS = 10;
@@ -4619,6 +4689,8 @@ function detectSensorFor(camId, entities, states) {
   return best;
 }
 var NOT_CORE = ".glows, .glow, .glow-dim, .sensor-fan, .wave, .camera-fan";
+var DEVICE = ["presence", "motion", "appliance", "ac", "iconDevice"].map((k) => "." + NAMES[k]).join(", ") + ", .tv, .skylight";
+var BODY = ".dev-shape .unit-body:not(.unit-above), .dev-shape .tv-body, .dev-shape .ac-body";
 function coreRect(el) {
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   for (const c of el.querySelectorAll("circle, ellipse, rect, path, line, polygon, polyline, use, text")) {
@@ -4693,6 +4765,8 @@ var LivingFloorplanCard = class extends HTMLElement {
       // a lock / door strike: "more-info" (default) or "hold" - opened by holding it 0.8 s
       lockAction: config.lock_action === "hold" ? "hold" : "more-info",
       undo: config.undo !== false,
+      // a hold on a dimmable light: its brightness (details one tap further); false - details at once
+      dim: config.dim !== false,
       // a tap on a chandelier of two circuits: "toggle" (off -> the smaller one, on -> off) or "cycle"
       // (off -> the smaller -> both -> off)
       fixtureTap: config.fixture_tap === "cycle" ? "cycle" : "toggle",
@@ -4760,6 +4834,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     this._sunCfg = this._config.sun || { offset: 0 };
     this._prefs = this._loadPrefs();
     this._applyPrefs();
+    this._dimClose();
     if (this._playTimer) {
       clearInterval(this._playTimer);
       this._playTimer = null;
@@ -4975,6 +5050,19 @@ var LivingFloorplanCard = class extends HTMLElement {
   #fc-tip { position: absolute; z-index: 6; pointer-events: none; white-space: nowrap; font-size: 12px; background: var(--fc-panel);
     color: var(--fc-text); border: 1px solid var(--fc-line); border-radius: 6px; padding: 3px 8px; transform: translate(12px, 14px); }
   #fc-tip[hidden] { display: none; }
+  /* the brightness of a lamp, over the finger that holds it */
+  #fc-dim { position: absolute; z-index: 6; width: 198px; box-sizing: border-box; padding: 8px 12px 8px; border-radius: 12px; background: var(--fc-solid);
+    color: var(--fc-text); border: 1px solid var(--fc-line); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); font: 13px var(--paper-font-body1_-_font-family, sans-serif); }
+  #fc-dim[hidden] { display: none; }
+  #fc-dim .h { display: flex; align-items: baseline; gap: 8px; }
+  #fc-dim .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #fc-dim .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #fc-dim input { display: block; box-sizing: border-box; width: 100%; height: 32px; margin: 18px 0 4px; padding: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: none; }
+  #fc-dim input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--fc-accent, #ffc300) var(--fc-dim, 0%), var(--fc-line) var(--fc-dim, 0%)); }
+  #fc-dim input::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--fc-accent, #ffc300) var(--fc-dim, 0%), var(--fc-line) var(--fc-dim, 0%)); }
+  #fc-dim input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -6px; border-radius: 50%; background: #fff; border: 1px solid rgba(0, 0, 0, 0.25); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+  #fc-dim input::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 1px solid rgba(0, 0, 0, 0.25); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+  #fc-dim .f { text-align: right; }
   #fc-lasso-bar .n { color: var(--fc-text2); padding: 0 4px; }
   #fc-lasso-bar .b { display: contents; }
   /* a marker's note */
@@ -5097,6 +5185,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     <div id="fc-press" hidden><svg viewBox="0 0 52 52"><circle class="bg" cx="26" cy="26" r="22"/><circle class="fg" cx="26" cy="26" r="22" pathLength="100"/></svg><span></span></div>
     <div id="fc-undo" hidden><span class="m"></span><button class="fc" data-undo></button></div>
     <div id="fc-tip" hidden></div>
+    <div id="fc-dim" hidden><div class="h"><span class="n"></span><span class="v"></span></div><input type="range" min="0" max="100" step="1"><div class="f"><button class="fc" data-details></button></div></div>
     <div id="fc-room" hidden><div class="dlg"><div class="bar"><span class="t"></span><button class="fc" id="fc-room-x">\u2715</button></div><div class="body"></div></div></div>
     <div id="campop" hidden><div class="bar"><span class="t"></span><button class="fc" id="campop-x">\u2715</button></div><div class="pic"></div></div>
     <div id="legend" hidden></div>
@@ -6179,9 +6268,20 @@ var LivingFloorplanCard = class extends HTMLElement {
       this._pressRing(null);
     };
     for (const t of ["pointerdown", "wheel", "keydown"]) wrap.addEventListener(t, () => this._touched(), { capture: true, passive: true });
-    const onPanel = (e) => !!(e.target.closest && e.target.closest("button, input, label, select, #layers, #settings, #layer-menu, #timeline, #legend, #alerts, #campop, #zoom, #floors, #fc-room, #fc-sum-list, #fc-lasso-bar"));
+    const onPanel = (e) => !!(e.target.closest && e.target.closest("button, input, label, select, #layers, #settings, #layer-menu, #timeline, #legend, #alerts, #campop, #zoom, #floors, #fc-room, #fc-sum-list, #fc-lasso-bar, #fc-dim"));
+    let dimDrag = null;
+    let dimTouch = false;
+    wrap.addEventListener("touchend", (e) => {
+      if (dimTouch && e.cancelable) e.preventDefault();
+      if (!e.touches.length) dimTouch = false;
+    }, { passive: false });
+    wrap.addEventListener("touchcancel", () => {
+      dimTouch = false;
+    });
     wrap.addEventListener("pointerdown", (e) => {
-      if (onPanel(e)) return;
+      const away = this._dim && !pts3.size && !(e.target.closest && e.target.closest("#fc-dim"));
+      if (away) this._dimClose();
+      if (onPanel(e) || away) return;
       pts3.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts3.size === 1 && this._config.lasso && (this._lassoArmed || e.shiftKey)) {
         cancelHold();
@@ -6206,11 +6306,25 @@ var LivingFloorplanCard = class extends HTMLElement {
         holdTimer = setTimeout(() => {
           holdTimer = null;
           this._pressRing(null);
-          if (!moved && start && this._activate(start.x, start.y, true)) start = null;
-          else if (start) start.held = true;
+          if (!moved && start && this._activate(start.x, start.y, true)) {
+            start = null;
+            const at = pts3.get(e.pointerId);
+            if (this._dim && at) {
+              dimDrag = { id: e.pointerId, x: at[0], from: this._dim.value, moved: false };
+              dimTouch = e.pointerType === "touch";
+              try {
+                wrap.setPointerCapture(e.pointerId);
+              } catch (err) {
+              }
+            }
+          } else if (start) start.held = true;
         }, wait);
       } else if (pts3.size === 2) {
         cancelHold();
+        if (dimDrag || this._dim) {
+          dimDrag = null;
+          this._dimClose();
+        }
         if (!this._vb) return;
         const [a, b] = [...pts3.values()];
         pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), vb: this._vb.slice() };
@@ -6230,6 +6344,14 @@ var LivingFloorplanCard = class extends HTMLElement {
           lasso.push([e.clientX, e.clientY]);
           this._drawLasso(lasso, []);
         }
+        return;
+      }
+      if (dimDrag && dimDrag.id === e.pointerId) {
+        if (!this._dim) return;
+        const dx2 = e.clientX - dimDrag.x;
+        if (!dimDrag.moved && Math.abs(dx2) <= DIM_DEAD_PX) return;
+        dimDrag.moved = true;
+        this._dimSet(dragPercent(dimDrag.from, dx2, this._dim.left, this._dim.right, DIM_DEAD_PX));
         return;
       }
       if (pts3.size === 2 && pinch) {
@@ -6263,6 +6385,14 @@ var LivingFloorplanCard = class extends HTMLElement {
         else this._clearLasso();
         return;
       }
+      if (dimDrag && dimDrag.id === e.pointerId) {
+        const done = dimDrag.moved;
+        dimDrag = null;
+        pts3.delete(e.pointerId);
+        if (done) this._dimClose();
+        else this._dimWait();
+        return;
+      }
       const wasTap = start && !moved && !start.held && pts3.size === 1;
       pts3.delete(e.pointerId);
       if (pinch && pts3.size === 1) {
@@ -6281,6 +6411,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     wrap.addEventListener("wheel", (e) => {
       if (!this._vb || onPanel(e)) return;
       e.preventDefault();
+      if (this._dim) this._dimClose();
       this._zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2);
     }, { passive: false });
     wrap.addEventListener("dblclick", (e) => {
@@ -6291,8 +6422,14 @@ var LivingFloorplanCard = class extends HTMLElement {
   _hit(clientX, clientY) {
     if (!this._svg) return null;
     let best = null;
+    let top = null;
+    for (const b of this._svg.querySelectorAll(BODY)) {
+      const r = b.getBoundingClientRect(), el = b.closest("[data-entity]");
+      if (r.width && el && el.getAttribute("data-entity") && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) top = el;
+    }
     this._svg.querySelectorAll("[data-entity]").forEach((el) => {
       if (el.closest("#rooms")) return;
+      if (top && el !== top && el.matches(DEVICE) && el.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING) return;
       let r = coreRect(el);
       if (!r.width && !r.height) return;
       r = thickRect(r);
@@ -6424,7 +6561,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     if (!st) return "";
     const domain = id.split(".")[0];
     const own = this._actionFor(id, "tap");
-    const holdWord = this._isLock(id) && this._config.lockAction === "hold" ? t("g_door") : this._config.hold === "insights" && window.entityInsights ? t("g_stats") : t("g_info");
+    const holdWord = this._isLock(id) && this._config.lockAction === "hold" ? t("g_door") : this._dimIds(id).length && !this._actionFor(id, "hold") ? t("g_dim") : this._config.hold === "insights" && window.entityInsights ? t("g_stats") : t("g_info");
     const inRack = this._svg && this._svg.querySelector(`.rack-item[data-entity="${CSS.escape(id)}"]`);
     let tap = t("g_info");
     if (own) tap = "\u2026";
@@ -6474,10 +6611,11 @@ var LivingFloorplanCard = class extends HTMLElement {
       box.hidden = true;
     }, undo ? matchMedia("(max-width: 600px)").matches ? 4e3 : 6e3 : 3e3);
   }
-  _undoable(ids, name, word3) {
+  // word: a message, or a text of its own; before: the states to go back to (now, when left out)
+  _undoable(ids, name, word3, before) {
     if (!this._config.undo) return;
-    const prev = ids.map((e) => this._hass.states[e]).filter(Boolean).map((s) => ({ id: s.entity_id, state: s.state, a: { ...s.attributes } }));
-    this._toast(`${name} \u2014 ${translate(this._lang(), word3)}`, () => {
+    const prev = (before || ids.map((e) => this._hass.states[e])).filter(Boolean).map((s) => ({ id: s.entity_id, state: s.state, a: { ...s.attributes } }));
+    this._toast(`${name} \u2014 ${/^u_/.test(word3) ? translate(this._lang(), word3) : word3}`, () => {
       for (const p2 of prev) {
         const domain = p2.id.split(".")[0];
         if (domain === "cover") {
@@ -6547,24 +6685,7 @@ var LivingFloorplanCard = class extends HTMLElement {
       return true;
     }
     if (hold) {
-      if (this._config.hold === "insights" && window.entityInsights && typeof window.entityInsights.open === "function") {
-        const fx2 = this._fixtureOf(id), ids = fx2 || [id];
-        const watts2 = ids.map((e) => {
-          const w = this._svg && this._svg.querySelector(`.light[data-entity="${CSS.escape(e)}"]`);
-          return w && w.getAttribute("data-watts") !== null ? Number(w.getAttribute("data-watts")) : NaN;
-        });
-        const onPlan = this._svg ? [...new Set([...this._svg.querySelectorAll(`[data-entity^="${id.split(".")[0]}."]`)].map((e) => e.getAttribute("data-entity")))] : [];
-        const pairs = this._config.power === false ? [] : this._powerPairs();
-        const meters = ids.map((e) => (pairs.find((p2) => p2[0] === e) || [])[1]);
-        window.entityInsights.open({
-          entities: ids,
-          ...fx2 ? this._fixtureTitle(id, fx2) : {},
-          rank_with: onPlan.length > 1 ? onPlan : void 0,
-          power: meters.every((m) => m && m.length) ? meters.flat() : void 0,
-          watts: watts2.every(Number.isFinite) ? watts2 : void 0,
-          price: this._config.price || void 0
-        }, this._hass);
-      } else this._moreInfo(id);
+      if (!this._dimOpen(id, clientX, clientY)) this._details(id);
       return true;
     }
     const inRack = this._svg && this._svg.querySelector(`.rack-item[data-entity="${CSS.escape(id)}"]`);
@@ -6574,10 +6695,133 @@ var LivingFloorplanCard = class extends HTMLElement {
       this._lastToggle = { id, t: now };
       const st = this._hass.states[id];
       this._undoable([id], st.attributes.friendly_name || id, domain === "cover" ? coverTapWord(st) : st.state === "on" ? "u_off" : "u_on");
-      this._hass.callService(domain === "cover" ? "cover" : "homeassistant", "toggle", { entity_id: id });
+      const level = levelBack(this._dimFrom && this._dimFrom[id], st);
+      if (this._dimFrom) delete this._dimFrom[id];
+      if (level) this._hass.callService("light", "turn_on", { entity_id: id, brightness: level });
+      else this._hass.callService(domain === "cover" ? "cover" : "homeassistant", "toggle", { entity_id: id });
       if (domain === "cover") this._coverTapped(id);
     } else this._moreInfo(id);
     return true;
+  }
+  // What a hold opens: the history dialog of Entity Insights, or Home Assistant's own.
+  _details(id) {
+    if (this._config.hold === "insights" && window.entityInsights && typeof window.entityInsights.open === "function") {
+      const fx = this._fixtureOf(id), ids = fx || [id];
+      const watts2 = ids.map((e) => {
+        const w = this._svg && this._svg.querySelector(`.light[data-entity="${CSS.escape(e)}"]`);
+        return w && w.getAttribute("data-watts") !== null ? Number(w.getAttribute("data-watts")) : NaN;
+      });
+      const onPlan = this._svg ? [...new Set([...this._svg.querySelectorAll(`[data-entity^="${id.split(".")[0]}."]`)].map((e) => e.getAttribute("data-entity")))] : [];
+      const pairs = this._config.power === false ? [] : this._powerPairs();
+      const meters = ids.map((e) => (pairs.find((p2) => p2[0] === e) || [])[1]);
+      window.entityInsights.open({
+        entities: ids,
+        ...fx ? this._fixtureTitle(id, fx) : {},
+        rank_with: onPlan.length > 1 ? onPlan : void 0,
+        power: meters.every((m) => m && m.length) ? meters.flat() : void 0,
+        watts: watts2.every(Number.isFinite) ? watts2 : void 0,
+        price: this._config.price || void 0
+      }, this._hass);
+    } else this._moreInfo(id);
+  }
+  // ---- the brightness of a lamp: held, and moved without letting go ---------------------
+  // the lights a hold on this one dims (a chandelier: both its circuits); none - it cannot be dimmed
+  _dimIds(id) {
+    if (!this._config.dim || this._travel || !id.startsWith("light.")) return [];
+    return (this._fixtureOf(id) || [id]).filter((e) => dimmable(this._hass.states[e]));
+  }
+  // -> true when the slider opened
+  _dimOpen(id, x, y) {
+    const ids = this._dimIds(id);
+    if (!ids.length) return false;
+    const el = this.shadowRoot.getElementById("fc-dim"), input = el.querySelector("input"), b = el.querySelector("[data-details]");
+    const before = ids.map((e) => this._hass.states[e]);
+    const fx = this._fixtureOf(id);
+    this._dim = {
+      ids,
+      before,
+      name: fx ? this._fixtureTitle(id, fx).name : before[0].attributes.friendly_name || id,
+      // a chandelier with one circuit lit: the lit one only, a hold does not light the other
+      value: Math.max(...before.map(levelPercent)),
+      sent: null,
+      sentAt: 0,
+      left: 0,
+      right: 0
+    };
+    const lit = ids.filter((e) => this._hass.states[e].state === "on");
+    if (lit.length) this._dim.ids = lit;
+    el.querySelector(".n").textContent = this._dim.name;
+    input.setAttribute("aria-label", translate(this._lang(), "dim_level"));
+    b.textContent = translate(this._lang(), "dim_details");
+    b.onclick = () => {
+      this._dimClose();
+      this._details(id);
+    };
+    input.oninput = () => this._dimSet(Number(input.value));
+    input.onchange = () => {
+      this._dimSend(true);
+      this._dimWait();
+    };
+    clearTimeout(this._dimIdleT);
+    this._dimShow();
+    el.hidden = false;
+    const r = this.shadowRoot.getElementById("wrap").getBoundingClientRect();
+    const fx0 = x - r.left, min = DIM_EDGE_PX + DIM_PAD_PX + DIM_KNOB_PX / 2, level = this._dim.value;
+    const width = input.offsetWidth - DIM_KNOB_PX, track = dimTrack(fx0, level, width, min, r.width - min);
+    const top = y - r.top - input.offsetTop - input.offsetHeight / 2;
+    el.style.left = track - DIM_KNOB_PX / 2 - DIM_PAD_PX + "px";
+    el.style.top = Math.max(DIM_EDGE_PX, Math.min(top, r.height - el.offsetHeight - DIM_EDGE_PX)) + "px";
+    this._dim.left = dragReach(level / 100 * width, fx0 - DIM_REACH_PX, DIM_DEAD_PX);
+    this._dim.right = dragReach((1 - level / 100) * width, r.width - DIM_REACH_PX - fx0, DIM_DEAD_PX);
+    return true;
+  }
+  _dimShow() {
+    const el = this.shadowRoot.getElementById("fc-dim"), v = this._dim.value;
+    el.querySelector("input").value = v;
+    el.querySelector("input").style.setProperty("--fc-dim", v + "%");
+    el.querySelector(".v").textContent = v ? v + " %" : translate(this._lang(), "u_off");
+  }
+  _dimSet(v) {
+    if (!this._dim || v === this._dim.value) return;
+    clearTimeout(this._dimIdleT);
+    this._dim.value = v;
+    this._dim.changed = true;
+    this._dimShow();
+    this._dimSend(false);
+  }
+  // the lamp follows, not on every pixel; `last`: what the slider shows now, at once
+  _dimSend(last) {
+    const d = this._dim;
+    if (!d || !d.changed) return;
+    clearTimeout(d.timer);
+    if (d.sent === d.value) return;
+    const wait = d.sentAt + DIM_SEND_MS - Date.now();
+    if (!last && wait > 0) {
+      d.timer = setTimeout(() => this._dimSend(true), wait);
+      return;
+    }
+    d.sent = d.value;
+    d.sentAt = Date.now();
+    const target = { entity_id: d.ids.length === 1 ? d.ids[0] : d.ids };
+    if (d.value) this._hass.callService("light", "turn_on", { ...target, brightness_pct: d.value });
+    else this._hass.callService("light", "turn_off", target);
+  }
+  _dimWait() {
+    clearTimeout(this._dimIdleT);
+    this._dimIdleT = setTimeout(() => this._dimClose(), DIM_IDLE_MS);
+  }
+  _dimClose() {
+    const d = this._dim;
+    if (!d) return;
+    this._dimSend(true);
+    clearTimeout(this._dimIdleT);
+    this._dim = null;
+    this.shadowRoot.getElementById("fc-dim").hidden = true;
+    if (d.changed && !d.value) {
+      this._dimFrom = this._dimFrom || {};
+      for (const s of d.before) if (d.ids.includes(s.entity_id) && s.state === "on" && s.attributes.brightness) this._dimFrom[s.entity_id] = { brightness: s.attributes.brightness, at: Date.now() };
+    }
+    if (d.changed) this._undoable(d.ids, d.name, d.value ? d.value + " %" : translate(this._lang(), "u_off"), d.before.filter((s) => d.ids.includes(s.entity_id)));
   }
   // ---- the lasso: switch everything in a drawn outline ---------------------------------
   _lassoMode(on) {
@@ -6980,6 +7224,7 @@ var LivingFloorplanCard = class extends HTMLElement {
     this._closePopup();
     this._closeRoom();
     this._closeSummary();
+    this._dimClose();
     this._clearLasso();
     this._lassoArmed = false;
     this._stopPlay();

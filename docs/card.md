@@ -13,6 +13,7 @@ One rule, so you always know:
 | | Tap | Hold |
 |---|---|---|
 | **Light, chandelier, cover** | switches it (a chandelier: off → its smaller circuit → off; a cover: opens, closes, a moving one stops) | details / history |
+| **Dimmable light** | switches it | a **brightness slider**: move the finger left or right without letting go; let go at once and the slider stays, with *Details* |
 | **Anything else** (sensors, thermostats, appliances, TV, cameras, the rack...) | details | details / history |
 | **Lock / door strike** | details - a tap never opens a door | details, or with `lock_action: hold` **opens it** after 0.8 s |
 | **A room's empty floor** | the room: its temperature with the last 24 h, its lights, covers and devices | - |
@@ -20,6 +21,8 @@ One rule, so you always know:
 - Holding shows a ring filling under your finger; let go early and nothing happens. Red ring = it will open a door.
 - After every tap that switched something, a bar at the bottom says what it did, with **Undo** (6 s): the lamp comes
   back as it was (with its brightness), the cover goes back to its position.
+- The slider opens under the finger, always as wide; near the card's edge its knob moves faster, so both ends are within reach. Dimming starts from the lamp's own brightness, so it never jumps; all the way left turns it off, an unlit lamp lights up
+  as you move right. A chandelier on two circuits dims what is lit. Prefer the details at once? `dim: false`.
 - With a mouse, a hint follows the pointer: *Click: turn on · hold: statistics*.
 - "Details" is Home Assistant's own entity dialog - or the history dialog of [Entity Insights](companions.md#entity-insights)
   when it is installed. Your own actions per device: [`entities`](configuration.md#your-own-actions).

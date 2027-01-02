@@ -22,6 +22,7 @@ import { normalizeWidgets, widgetText } from "./widgets.js";
 import { MAP_KINDS, AVERAGE_KINDS, roomIndex, roomSources, liveValues, hoursValues, energyValues, lightWatts, mapLayers, signalLayers,
   periodRange, statsValue, roomAverages, diffValues, signalLevel } from "./maps.js";
 import { convertTemperature, unitOf } from "./temperature.js";
+import { dimmable, dimTrack, dragPercent, dragReach, levelBack, levelPercent } from "./dim.js";
 import { normalizeAlerts, activeAlerts, ALARM_KINDS, windowRoom } from "./alerts.js";
 import { normalizeRules, ruleEffects, powerText, powerWatts } from "./rules.js";
 import { makePalette, indexer, encodeGif } from "./gif.js";
@@ -35,7 +36,7 @@ import { backCloses } from "./back.js";
 export const CARD_NAME = "living-floorplan-card";
 // the card's name until 28.10.2026: dashboards made with it keep working
 export const OLD_CARD_NAME = "house-floorplan-card";
-export const VERSION = "1.0.13";
+export const VERSION = "1.1.0";
 // the address Home Assistant loaded the card from: its ?v= tells which copy a browser runs
 const LOADED_FROM = (() => { try { return new URL(import.meta.url); } catch (e) { return null; } })();
 export function versionLabel(url = LOADED_FROM) {
@@ -50,7 +51,7 @@ export const STRINGS = {
     model_required: "Set 'model' to the house.json from the floor plan editor, e.g. /local/house.json.",
     loading: "Loading the plan…",
     g_click: "Click", g_hold: "hold", g_on: "turn on", g_off: "turn off", g_open: "open", g_close: "close", g_stop: "stop",
-    g_info: "details", g_stats: "statistics", g_door: "open the door", undo: "Undo", u_on: "on", u_off: "off",
+    g_info: "details", g_dim: "dim", dim_details: "Details", dim_level: "Brightness", g_stats: "statistics", g_door: "open the door", undo: "Undo", u_on: "on", u_off: "off",
     u_opening: "opening", u_closing: "closing", u_stopped: "stopped", door_opening: "Opening the door…", door_open: "Door opened",
     load_error: "Could not load {url}: {msg}",
     onb_title: "Draw your house",
@@ -150,7 +151,7 @@ export const STRINGS = {
     card_description: "Twój dom z edytora rzutu, na żywo: światło wypełniające pokoje, rolety, odczyty, obecność.",
     model_required: "Ustaw 'model' na house.json z edytora rzutu, np. /local/house.json.",
     g_click: "Klik", g_hold: "przytrzymaj", g_on: "zapal", g_off: "zgaś", g_open: "otwórz", g_close: "zamknij", g_stop: "zatrzymaj",
-    g_info: "szczegóły", g_stats: "statystyki", g_door: "otwórz drzwi", undo: "Cofnij", u_on: "zapalone", u_off: "zgaszone",
+    g_info: "szczegóły", g_dim: "przyciemnij", dim_details: "Szczegóły", dim_level: "Jasność", g_stats: "statystyki", g_door: "otwórz drzwi", undo: "Cofnij", u_on: "zapalone", u_off: "zgaszone",
     u_opening: "otwiera się", u_closing: "zamyka się", u_stopped: "zatrzymana", door_opening: "Otwieram drzwi…", door_open: "Drzwi otwarte",
     loading: "Wczytuję rzut…",
     load_error: "Nie udało się wczytać {url}: {msg}",
@@ -252,7 +253,7 @@ export const STRINGS = {
     model_required: "Setze 'model' auf die house.json aus dem Grundriss-Editor, z. B. /local/house.json.",
     loading: "Grundriss wird geladen…",
     g_click: "Klick", g_hold: "halten", g_on: "einschalten", g_off: "ausschalten", g_open: "öffnen", g_close: "schließen", g_stop: "stoppen",
-    g_info: "Details", g_stats: "Statistik", g_door: "Tür öffnen", undo: "Rückgängig", u_on: "an", u_off: "aus",
+    g_info: "Details", g_dim: "dimmen", dim_details: "Details", dim_level: "Helligkeit", g_stats: "Statistik", g_door: "Tür öffnen", undo: "Rückgängig", u_on: "an", u_off: "aus",
     u_opening: "öffnet", u_closing: "schließt", u_stopped: "gestoppt", door_opening: "Tür wird geöffnet…", door_open: "Tür geöffnet",
     load_error: "{url} konnte nicht geladen werden: {msg}",
     onb_title: "Zeichne dein Haus",
@@ -374,6 +375,11 @@ function coverTapWord(st) {
 const HIT_PX = 24;      // a finger hits the nearest device within this distance
 const DRAG_PX = 10;     // movement that turns a tap into panning
 const HOLD_MS = 500;
+const DIM_EDGE_PX = 6, DIM_PAD_PX = 13, DIM_KNOB_PX = 22; // the slider panel: from the card's edge, its padding, the knob
+const DIM_REACH_PX = 18; // both ends are reached this far from the card's edge
+const DIM_DEAD_PX = 6;  // a held finger moves this much without dimming
+const DIM_SEND_MS = 250; // the lamp follows the slider at most this often (a Zigbee network is slow)
+const DIM_IDLE_MS = 6000; // the slider left alone goes
 const MAX_ZOOM = 8;
 const MIN_ZOOM = 0.5;
 const RECORDER_DAYS = 10;  // the recorder's default history (purge_keep_days)    // zoomed out: the whole plan with room around it (the old card had it too)
@@ -466,6 +472,9 @@ export function detectSensorFor(camId, entities, states) {
 // The box of a device without its glows and ranges: an A/C's glow or a sensor's
 // range must not take the taps meant for a lamp under it.
 const NOT_CORE = ".glows, .glow, .glow-dim, .sensor-fan, .wave, .camera-fan";
+// Devices, and the bodies among them that hide what lies under (a hood is only an outline).
+const DEVICE = ["presence", "motion", "appliance", "ac", "iconDevice"].map((k) => "." + NAMES[k]).join(", ") + ", .tv, .skylight";
+const BODY = ".dev-shape .unit-body:not(.unit-above), .dev-shape .tv-body, .dev-shape .ac-body";
 export function coreRect(el) {
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   for (const c of el.querySelectorAll("circle, ellipse, rect, path, line, polygon, polyline, use, text")) {
@@ -544,6 +553,8 @@ export class LivingFloorplanCard extends HTMLElement {
       // a lock / door strike: "more-info" (default) or "hold" - opened by holding it 0.8 s
       lockAction: config.lock_action === "hold" ? "hold" : "more-info",
       undo: config.undo !== false,
+      // a hold on a dimmable light: its brightness (details one tap further); false - details at once
+      dim: config.dim !== false,
       // a tap on a chandelier of two circuits: "toggle" (off -> the smaller one, on -> off) or "cycle"
       // (off -> the smaller -> both -> off)
       fixtureTap: config.fixture_tap === "cycle" ? "cycle" : "toggle",
@@ -607,6 +618,7 @@ export class LivingFloorplanCard extends HTMLElement {
     this._prefs = this._loadPrefs();
     this._applyPrefs();
     // a live card gets a new config (dashboard editor): forget everything of the old one
+    this._dimClose();
     if (this._playTimer) { clearInterval(this._playTimer); this._playTimer = null; }
     if (this._kioskTimer && !this._config.kiosk) { clearInterval(this._kioskTimer); this._kioskTimer = null; }
     this._travel = null;
@@ -817,6 +829,19 @@ export class LivingFloorplanCard extends HTMLElement {
   #fc-tip { position: absolute; z-index: 6; pointer-events: none; white-space: nowrap; font-size: 12px; background: var(--fc-panel);
     color: var(--fc-text); border: 1px solid var(--fc-line); border-radius: 6px; padding: 3px 8px; transform: translate(12px, 14px); }
   #fc-tip[hidden] { display: none; }
+  /* the brightness of a lamp, over the finger that holds it */
+  #fc-dim { position: absolute; z-index: 6; width: 198px; box-sizing: border-box; padding: 8px 12px 8px; border-radius: 12px; background: var(--fc-solid);
+    color: var(--fc-text); border: 1px solid var(--fc-line); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); font: 13px var(--paper-font-body1_-_font-family, sans-serif); }
+  #fc-dim[hidden] { display: none; }
+  #fc-dim .h { display: flex; align-items: baseline; gap: 8px; }
+  #fc-dim .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #fc-dim .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #fc-dim input { display: block; box-sizing: border-box; width: 100%; height: 32px; margin: 18px 0 4px; padding: 0; background: none; appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: none; }
+  #fc-dim input::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--fc-accent, #ffc300) var(--fc-dim, 0%), var(--fc-line) var(--fc-dim, 0%)); }
+  #fc-dim input::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--fc-accent, #ffc300) var(--fc-dim, 0%), var(--fc-line) var(--fc-dim, 0%)); }
+  #fc-dim input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -6px; border-radius: 50%; background: #fff; border: 1px solid rgba(0, 0, 0, 0.25); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+  #fc-dim input::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #fff; border: 1px solid rgba(0, 0, 0, 0.25); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+  #fc-dim .f { text-align: right; }
   #fc-lasso-bar .n { color: var(--fc-text2); padding: 0 4px; }
   #fc-lasso-bar .b { display: contents; }
   /* a marker's note */
@@ -939,6 +964,7 @@ export class LivingFloorplanCard extends HTMLElement {
     <div id="fc-press" hidden><svg viewBox="0 0 52 52"><circle class="bg" cx="26" cy="26" r="22"/><circle class="fg" cx="26" cy="26" r="22" pathLength="100"/></svg><span></span></div>
     <div id="fc-undo" hidden><span class="m"></span><button class="fc" data-undo></button></div>
     <div id="fc-tip" hidden></div>
+    <div id="fc-dim" hidden><div class="h"><span class="n"></span><span class="v"></span></div><input type="range" min="0" max="100" step="1"><div class="f"><button class="fc" data-details></button></div></div>
     <div id="fc-room" hidden><div class="dlg"><div class="bar"><span class="t"></span><button class="fc" id="fc-room-x">✕</button></div><div class="body"></div></div></div>
     <div id="campop" hidden><div class="bar"><span class="t"></span><button class="fc" id="campop-x">✕</button></div><div class="pic"></div></div>
     <div id="legend" hidden></div>
@@ -1990,9 +2016,16 @@ export class LivingFloorplanCard extends HTMLElement {
     const cancelHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } this._pressRing(null); };
     for (const t of ["pointerdown", "wheel", "keydown"]) wrap.addEventListener(t, () => this._touched(), { capture: true, passive: true });
     // the plan's gestures start on the plan only - not on a button, a checkbox or a slider of a panel over it (26.10)
-    const onPanel = (e) => !!(e.target.closest && e.target.closest("button, input, label, select, #layers, #settings, #layer-menu, #timeline, #legend, #alerts, #campop, #zoom, #floors, #fc-room, #fc-sum-list, #fc-lasso-bar"));
+    const onPanel = (e) => !!(e.target.closest && e.target.closest("button, input, label, select, #layers, #settings, #layer-menu, #timeline, #legend, #alerts, #campop, #zoom, #floors, #fc-room, #fc-sum-list, #fc-lasso-bar, #fc-dim"));
+    let dimDrag = null; // a lamp's slider opened by this finger, still down
+    let dimTouch = false; // ... its touch: the browser's click after it would land on the slider, now under the finger
+    wrap.addEventListener("touchend", (e) => { if (dimTouch && e.cancelable) e.preventDefault(); if (!e.touches.length) dimTouch = false; }, { passive: false });
+    wrap.addEventListener("touchcancel", () => { dimTouch = false; });
     wrap.addEventListener("pointerdown", (e) => {
-      if (onPanel(e)) return;
+      // a touch next to the open slider puts it away, and does nothing else on the plan
+      const away = this._dim && !pts.size && !(e.target.closest && e.target.closest("#fc-dim"));
+      if (away) this._dimClose();
+      if (onPanel(e) || away) return;
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       // a lasso: armed with its button, or Shift + drag with a mouse
       if (pts.size === 1 && this._config.lasso && (this._lassoArmed || e.shiftKey)) {
@@ -2016,11 +2049,21 @@ export class LivingFloorplanCard extends HTMLElement {
           holdTimer = null;
           this._pressRing(null);
           // a hold on a device opens it; on empty floor the finger may still pan
-          if (!moved && start && this._activate(start.x, start.y, true)) start = null;
+          if (!moved && start && this._activate(start.x, start.y, true)) {
+            start = null;
+            const at = pts.get(e.pointerId);
+            if (this._dim && at) {
+              dimDrag = { id: e.pointerId, x: at[0], from: this._dim.value, moved: false };
+              dimTouch = e.pointerType === "touch";
+              try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* already released */ }
+            }
+          }
           else if (start) start.held = true;
         }, wait);
       } else if (pts.size === 2) {
         cancelHold();
+        // a second finger: what was dimmed stays, the two zoom the plan
+        if (dimDrag || this._dim) { dimDrag = null; this._dimClose(); }
         if (!this._vb) return;
         const [a, b] = [...pts.values()];
         pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), vb: this._vb.slice() };
@@ -2034,6 +2077,14 @@ export class LivingFloorplanCard extends HTMLElement {
       if (lasso) {
         const last = lasso[lasso.length - 1];
         if (Math.hypot(e.clientX - last[0], e.clientY - last[1]) >= 3) { lasso.push([e.clientX, e.clientY]); this._drawLasso(lasso, []); }
+        return;
+      }
+      if (dimDrag && dimDrag.id === e.pointerId) {
+        if (!this._dim) return;
+        const dx = e.clientX - dimDrag.x;
+        if (!dimDrag.moved && Math.abs(dx) <= DIM_DEAD_PX) return;
+        dimDrag.moved = true;
+        this._dimSet(dragPercent(dimDrag.from, dx, this._dim.left, this._dim.right, DIM_DEAD_PX));
         return;
       }
       if (pts.size === 2 && pinch) {
@@ -2064,6 +2115,14 @@ export class LivingFloorplanCard extends HTMLElement {
         else this._clearLasso();
         return;
       }
+      if (dimDrag && dimDrag.id === e.pointerId) {
+        // dimmed: done; let go without moving: the slider and the details stay
+        const done = dimDrag.moved;
+        dimDrag = null;
+        pts.delete(e.pointerId);
+        if (done) this._dimClose(); else this._dimWait();
+        return;
+      }
       const wasTap = start && !moved && !start.held && pts.size === 1;
       pts.delete(e.pointerId);
       if (pinch && pts.size === 1) {
@@ -2083,6 +2142,7 @@ export class LivingFloorplanCard extends HTMLElement {
     wrap.addEventListener("wheel", (e) => {
       if (!this._vb || onPanel(e)) return;
       e.preventDefault();
+      if (this._dim) this._dimClose();
       this._zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.2 : 1 / 1.2);
     }, { passive: false });
     // a double tap on empty floor shows the whole plan; on a device it is two taps
@@ -2093,8 +2153,15 @@ export class LivingFloorplanCard extends HTMLElement {
   _hit(clientX, clientY) {
     if (!this._svg) return null;
     let best = null;
+    // devices lying on each other: under the finger only what is on top, not what its body hides
+    let top = null;
+    for (const b of this._svg.querySelectorAll(BODY)) {
+      const r = b.getBoundingClientRect(), el = b.closest("[data-entity]");
+      if (r.width && el && el.getAttribute("data-entity") && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) top = el;
+    }
     this._svg.querySelectorAll("[data-entity]").forEach((el) => {
       if (el.closest("#rooms")) return;
+      if (top && el !== top && el.matches(DEVICE) && (el.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING)) return;
       let r = coreRect(el);
       if (!r.width && !r.height) return;
       r = thickRect(r);
@@ -2231,6 +2298,7 @@ export class LivingFloorplanCard extends HTMLElement {
     const domain = id.split(".")[0];
     const own = this._actionFor(id, "tap");
     const holdWord = this._isLock(id) && this._config.lockAction === "hold" ? t("g_door")
+      : this._dimIds(id).length && !this._actionFor(id, "hold") ? t("g_dim")
       : this._config.hold === "insights" && window.entityInsights ? t("g_stats") : t("g_info");
     const inRack = this._svg && this._svg.querySelector(`.rack-item[data-entity="${CSS.escape(id)}"]`);
     let tap = t("g_info");
@@ -2269,10 +2337,11 @@ export class LivingFloorplanCard extends HTMLElement {
     clearTimeout(this._toastT);
     this._toastT = setTimeout(() => { box.hidden = true; }, undo ? (matchMedia("(max-width: 600px)").matches ? 4000 : 6000) : 3000);
   }
-  _undoable(ids, name, word) {
+  // word: a message, or a text of its own; before: the states to go back to (now, when left out)
+  _undoable(ids, name, word, before) {
     if (!this._config.undo) return; // undo: false - no bar after a tap
-    const prev = ids.map((e) => this._hass.states[e]).filter(Boolean).map((s) => ({ id: s.entity_id, state: s.state, a: { ...s.attributes } }));
-    this._toast(`${name} — ${translate(this._lang(), word)}`, () => {
+    const prev = (before || ids.map((e) => this._hass.states[e])).filter(Boolean).map((s) => ({ id: s.entity_id, state: s.state, a: { ...s.attributes } }));
+    this._toast(`${name} — ${/^u_/.test(word) ? translate(this._lang(), word) : word}`, () => {
       for (const p of prev) {
         const domain = p.id.split(".")[0];
         if (domain === "cover") {
@@ -2336,26 +2405,7 @@ export class LivingFloorplanCard extends HTMLElement {
       return true;
     }
     if (hold) {
-      if (this._config.hold === "insights" && window.entityInsights && typeof window.entityInsights.open === "function") {
-        // a chandelier: both its circuits in one dialog; the power of each from the plan and the price of a kWh -
-        // the dialog shows their energy and what it cost
-        const fx = this._fixtureOf(id), ids = fx || [id];
-        const watts = ids.map((e) => {
-          const w = this._svg && this._svg.querySelector(`.light[data-entity="${CSS.escape(e)}"]`);
-          return w && w.getAttribute("data-watts") !== null ? Number(w.getAttribute("data-watts")) : NaN;
-        });
-        // "place in the house" among what is on the plan (not every entity of the domain: spare channels...)
-        const onPlan = this._svg ? [...new Set([...this._svg.querySelectorAll(`[data-entity^="${id.split(".")[0]}."]`)]
-          .map((e) => e.getAttribute("data-entity")))] : [];
-        // the meter the plan knows for it (`power:` or one on its own device - a fridge's door, metered by the
-        // fridge): the dialog draws what it drew and its energy over the range
-        const pairs = this._config.power === false ? [] : this._powerPairs();
-        const meters = ids.map((e) => (pairs.find((p) => p[0] === e) || [])[1]);
-        window.entityInsights.open({ entities: ids, ...(fx ? this._fixtureTitle(id, fx) : {}),
-          rank_with: onPlan.length > 1 ? onPlan : undefined,
-          power: meters.every((m) => m && m.length) ? meters.flat() : undefined,
-          watts: watts.every(Number.isFinite) ? watts : undefined, price: this._config.price || undefined }, this._hass);
-      } else this._moreInfo(id);
+      if (!this._dimOpen(id, clientX, clientY)) this._details(id);
       return true;
     }
     // equipment in a rack: its window only, a tap never switches it (a recorder's "recording" is a switch)
@@ -2367,10 +2417,120 @@ export class LivingFloorplanCard extends HTMLElement {
       this._lastToggle = { id, t: now };
       const st = this._hass.states[id];
       this._undoable([id], st.attributes.friendly_name || id, domain === "cover" ? coverTapWord(st) : st.state === "on" ? "u_off" : "u_on");
-      this._hass.callService(domain === "cover" ? "cover" : "homeassistant", "toggle", { entity_id: id });
+      const level = levelBack(this._dimFrom && this._dimFrom[id], st);
+      if (this._dimFrom) delete this._dimFrom[id];
+      if (level) this._hass.callService("light", "turn_on", { entity_id: id, brightness: level });
+      else this._hass.callService(domain === "cover" ? "cover" : "homeassistant", "toggle", { entity_id: id });
       if (domain === "cover") this._coverTapped(id);
     } else this._moreInfo(id);
     return true;
+  }
+
+  // What a hold opens: the history dialog of Entity Insights, or Home Assistant's own.
+  _details(id) {
+    if (this._config.hold === "insights" && window.entityInsights && typeof window.entityInsights.open === "function") {
+      // a chandelier: both its circuits in one dialog; the power of each from the plan and the price of a kWh -
+      // the dialog shows their energy and what it cost
+      const fx = this._fixtureOf(id), ids = fx || [id];
+      const watts = ids.map((e) => {
+        const w = this._svg && this._svg.querySelector(`.light[data-entity="${CSS.escape(e)}"]`);
+        return w && w.getAttribute("data-watts") !== null ? Number(w.getAttribute("data-watts")) : NaN;
+      });
+      // "place in the house" among what is on the plan (not every entity of the domain: spare channels...)
+      const onPlan = this._svg ? [...new Set([...this._svg.querySelectorAll(`[data-entity^="${id.split(".")[0]}."]`)]
+        .map((e) => e.getAttribute("data-entity")))] : [];
+      // the meter the plan knows for it (`power:` or one on its own device - a fridge's door, metered by the
+      // fridge): the dialog draws what it drew and its energy over the range
+      const pairs = this._config.power === false ? [] : this._powerPairs();
+      const meters = ids.map((e) => (pairs.find((p) => p[0] === e) || [])[1]);
+      window.entityInsights.open({ entities: ids, ...(fx ? this._fixtureTitle(id, fx) : {}),
+        rank_with: onPlan.length > 1 ? onPlan : undefined,
+        power: meters.every((m) => m && m.length) ? meters.flat() : undefined,
+        watts: watts.every(Number.isFinite) ? watts : undefined, price: this._config.price || undefined }, this._hass);
+    } else this._moreInfo(id);
+  }
+
+  // ---- the brightness of a lamp: held, and moved without letting go ---------------------
+
+  // the lights a hold on this one dims (a chandelier: both its circuits); none - it cannot be dimmed
+  _dimIds(id) {
+    if (!this._config.dim || this._travel || !id.startsWith("light.")) return [];
+    return (this._fixtureOf(id) || [id]).filter((e) => dimmable(this._hass.states[e]));
+  }
+
+  // -> true when the slider opened
+  _dimOpen(id, x, y) {
+    const ids = this._dimIds(id);
+    if (!ids.length) return false;
+    const el = this.shadowRoot.getElementById("fc-dim"), input = el.querySelector("input"), b = el.querySelector("[data-details]");
+    const before = ids.map((e) => this._hass.states[e]);
+    const fx = this._fixtureOf(id);
+    this._dim = { ids, before, name: fx ? this._fixtureTitle(id, fx).name : before[0].attributes.friendly_name || id,
+      // a chandelier with one circuit lit: the lit one only, a hold does not light the other
+      value: Math.max(...before.map(levelPercent)), sent: null, sentAt: 0, left: 0, right: 0 };
+    const lit = ids.filter((e) => this._hass.states[e].state === "on");
+    if (lit.length) this._dim.ids = lit;
+    el.querySelector(".n").textContent = this._dim.name;
+    input.setAttribute("aria-label", translate(this._lang(), "dim_level"));
+    b.textContent = translate(this._lang(), "dim_details");
+    b.onclick = () => { this._dimClose(); this._details(id); };
+    input.oninput = () => this._dimSet(Number(input.value));
+    input.onchange = () => { this._dimSend(true); this._dimWait(); };
+    clearTimeout(this._dimIdleT);
+    this._dimShow();
+    el.hidden = false;
+    const r = this.shadowRoot.getElementById("wrap").getBoundingClientRect();
+    // the knob under the finger, the name and the percent over it
+    const fx0 = x - r.left, min = DIM_EDGE_PX + DIM_PAD_PX + DIM_KNOB_PX / 2, level = this._dim.value;
+    const width = input.offsetWidth - DIM_KNOB_PX, track = dimTrack(fx0, level, width, min, r.width - min);
+    const top = y - r.top - input.offsetTop - input.offsetHeight / 2;
+    el.style.left = track - DIM_KNOB_PX / 2 - DIM_PAD_PX + "px";
+    el.style.top = Math.max(DIM_EDGE_PX, Math.min(top, r.height - el.offsetHeight - DIM_EDGE_PX)) + "px";
+    this._dim.left = dragReach((level / 100) * width, fx0 - DIM_REACH_PX, DIM_DEAD_PX);
+    this._dim.right = dragReach((1 - level / 100) * width, r.width - DIM_REACH_PX - fx0, DIM_DEAD_PX);
+    return true;
+  }
+  _dimShow() {
+    const el = this.shadowRoot.getElementById("fc-dim"), v = this._dim.value;
+    el.querySelector("input").value = v;
+    el.querySelector("input").style.setProperty("--fc-dim", v + "%");
+    el.querySelector(".v").textContent = v ? v + " %" : translate(this._lang(), "u_off");
+  }
+  _dimSet(v) {
+    if (!this._dim || v === this._dim.value) return;
+    clearTimeout(this._dimIdleT);
+    this._dim.value = v;
+    this._dim.changed = true;
+    this._dimShow();
+    this._dimSend(false);
+  }
+  // the lamp follows, not on every pixel; `last`: what the slider shows now, at once
+  _dimSend(last) {
+    const d = this._dim;
+    if (!d || !d.changed) return;
+    clearTimeout(d.timer);
+    if (d.sent === d.value) return;
+    const wait = d.sentAt + DIM_SEND_MS - Date.now();
+    if (!last && wait > 0) { d.timer = setTimeout(() => this._dimSend(true), wait); return; }
+    d.sent = d.value;
+    d.sentAt = Date.now();
+    const target = { entity_id: d.ids.length === 1 ? d.ids[0] : d.ids };
+    if (d.value) this._hass.callService("light", "turn_on", { ...target, brightness_pct: d.value });
+    else this._hass.callService("light", "turn_off", target);
+  }
+  _dimWait() { clearTimeout(this._dimIdleT); this._dimIdleT = setTimeout(() => this._dimClose(), DIM_IDLE_MS); }
+  _dimClose() {
+    const d = this._dim;
+    if (!d) return;
+    this._dimSend(true);
+    clearTimeout(this._dimIdleT);
+    this._dim = null;
+    this.shadowRoot.getElementById("fc-dim").hidden = true;
+    if (d.changed && !d.value) {
+      this._dimFrom = this._dimFrom || {};
+      for (const s of d.before) if (d.ids.includes(s.entity_id) && s.state === "on" && s.attributes.brightness) this._dimFrom[s.entity_id] = { brightness: s.attributes.brightness, at: Date.now() };
+    }
+    if (d.changed) this._undoable(d.ids, d.name, d.value ? d.value + " %" : translate(this._lang(), "u_off"), d.before.filter((s) => d.ids.includes(s.entity_id)));
   }
 
   // ---- the lasso: switch everything in a drawn outline ---------------------------------
@@ -2726,6 +2886,7 @@ export class LivingFloorplanCard extends HTMLElement {
     this._closePopup();
     this._closeRoom();
     this._closeSummary();
+    this._dimClose();
     this._clearLasso();
     this._lassoArmed = false;
     this._stopPlay();

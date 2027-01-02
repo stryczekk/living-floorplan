@@ -28,7 +28,9 @@ function segments(model, withDividers) {
     if (withDividers === "light" && !d.blocks_light) continue;
     segs.push({ a: d.a, b: d.b, h: 0 });
   }
-  return reach(segs.filter((s) => Math.hypot(...sub(s.b, s.a)) > EPS));
+  // twice: an end carried on in the first pass can turn its wall a little, away from what touched it
+  const real = segs.filter((s) => Math.hypot(...sub(s.b, s.a)) > EPS);
+  return reach(reach([...real, ...steps(real)]));
 }
 
 // A wall drawn up to another wall's face (or a few cm short of it) instead of its centre line
@@ -53,6 +55,26 @@ function meets(s, o) {
     if (t > -1e-9 && t < 1 + 1e-9 && u > -1e-9 && u < 1 + 1e-9) pts.push(add(s.a, mul(d, t)));
   }
   return pts;
+}
+// Two walls in one line with a step between them (a facade that changes thickness, a wall drawn in two
+// goes): joined by the step itself. Turning one of them to the other's end would take it away from what
+// stands against it.
+function steps(segs) {
+  const out = [];
+  segs.forEach((s, i) => {
+    for (const o of segs.slice(i + 1)) {
+      if (!s.h || !o.h) continue;
+      const d = sub(s.b, s.a), e = sub(o.b, o.a);
+      if (Math.abs(cross(d, e)) > 0.2 * Math.hypot(...d) * Math.hypot(...e)) continue;
+      for (const [p, q] of [[s.a, s.b], [s.b, s.a]]) for (const [n, m] of [[o.a, o.b], [o.b, o.a]]) {
+        const dd = Math.hypot(...sub(n, p));
+        // the two go away from the step in opposite directions
+        if (dd <= EPS || dd > Math.max(s.h, o.h) + SHORT || sub(q, p)[0] * sub(m, n)[0] + sub(q, p)[1] * sub(m, n)[1] > 0) continue;
+        out.push({ a: [...p], b: [...n], h: 0 });
+      }
+    }
+  });
+  return out;
 }
 function reach(segs) {
   const out = segs.map((s) => ({ ...s }));
@@ -91,30 +113,33 @@ function reach(segs) {
   return out;
 }
 
-// Split segments at every point where another one touches or crosses them.
+// Split segments at every point where another one touches or crosses them. The cut is at the touching
+// end itself, not at its projection: on a wall a little askew the two differ by a hair, and a joint
+// with two points is a gap. For the same reason a crossing next to an end is that end.
+const JOINT = EPS * 5;
 function split(segs) {
   const out = [];
   for (const s of segs) {
     const d = sub(s.b, s.a), L2 = d[0] * d[0] + d[1] * d[1];
-    const ts = [0, 1];
+    const cuts = [{ t: 0, p: s.a }, { t: 1, p: s.b }];
+    const near = (p, q) => Math.hypot(...sub(p, q)) <= JOINT;
+    const cut = (t, p) => { if (!cuts.some((c) => near(c.p, p))) cuts.push({ t, p }); };
     for (const o of segs) {
       if (o === s) continue;
       for (const p of [o.a, o.b]) {       // an end of o on s (T-joint)
         const t = ((p[0] - s.a[0]) * d[0] + (p[1] - s.a[1]) * d[1]) / L2;
-        if (t <= 0 || t >= 1) continue;
-        const q = add(s.a, mul(d, t));
-        if (Math.hypot(...sub(q, p)) <= EPS * 5) ts.push(t);
+        if (t > 0 && t < 1 && near(add(s.a, mul(d, t)), p)) cut(t, p);
       }
       const e = sub(o.b, o.a), c = cross(d, e);  // a proper crossing
       if (Math.abs(c) < 1e-9) continue;
       const t = cross(sub(o.a, s.a), e) / c, u = cross(sub(o.a, s.a), d) / c;
-      if (t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9) ts.push(t);
+      if (t > 1e-9 && t < 1 - 1e-9 && u > 1e-9 && u < 1 - 1e-9) {
+        const q = add(s.a, mul(d, t));
+        if (!near(q, o.a) && !near(q, o.b)) cut(t, q);
+      }
     }
-    ts.sort((x, y) => x - y);
-    for (let i = 0; i + 1 < ts.length; i++) {
-      if (ts[i + 1] - ts[i] < 1e-9) continue;
-      out.push({ a: add(s.a, mul(d, ts[i])), b: add(s.a, mul(d, ts[i + 1])), h: s.h });
-    }
+    cuts.sort((x, y) => x.t - y.t);
+    for (let i = 0; i + 1 < cuts.length; i++) out.push({ a: cuts[i].p, b: cuts[i + 1].p, h: s.h });
   }
   return out;
 }
@@ -127,7 +152,12 @@ export function faces(model, { withDividers = true } = {}) {
   const nodes = new Map();
   const node = (p) => {
     const k = key(p);
-    if (!nodes.has(k)) nodes.set(k, { p, out: [] });
+    if (!nodes.has(k)) {
+      // points a hair apart are one joint
+      let n = null;
+      for (const x of nodes.values()) if (Math.hypot(...sub(x.p, p)) <= JOINT) { n = x; break; }
+      nodes.set(k, n || { p, out: [], id: nodes.size });
+    }
     return nodes.get(k);
   };
   const edges = [];
@@ -135,7 +165,7 @@ export function faces(model, { withDividers = true } = {}) {
   for (const s of segs) {
     const A = node(s.a), B = node(s.b);
     if (A === B) continue;
-    const k = [key(s.a), key(s.b)].sort().join("|");
+    const k = A.id < B.id ? `${A.id}|${B.id}` : `${B.id}|${A.id}`;
     if (seen.has(k)) continue; // overlapping duplicates
     seen.add(k);
     const e1 = { from: A, to: B, h: s.h }, e2 = { from: B, to: A, h: s.h };

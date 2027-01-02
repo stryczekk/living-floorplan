@@ -345,6 +345,79 @@ if (shot) {
     check("hold: the ring goes when let go", ring.hidden);
     info = null;
   }
+  // a hold on a dimmable lamp: a slider; moved without letting go it dims, let go at once it stays
+  {
+    const box = sr.getElementById("fc-dim"), dl = (p) => ({ ...hass, states: { ...hass.states, [id]: { ...hass.states[id], last_updated: "dim" + Math.random(), ...p } } });
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    el.hass = dl({ state: "on", attributes: { friendly_name: "Lamp", supported_color_modes: ["brightness"], brightness: 102 } });
+    await tick(60);
+    const vb0 = svg.getAttribute("viewBox");
+    let n = calls.length; info = null;
+    ev("pointerdown", x, y, 71); await tick(650);
+    check("dim: a hold opens the slider at the lamp's level, not the details", !box.hidden && info === null && box.querySelector("input").value === "40" && /40/.test(box.querySelector(".v").textContent), box.textContent + " " + info);
+    const br = box.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    const ir = box.querySelector("input").getBoundingClientRect(), hr = box.querySelector(".v").getBoundingClientRect();
+    const knob = ir.left + 11 + (ir.width - 22) * 0.4;
+    check("dim: the knob is under the finger, the percent over it, all inside the card", Math.abs(knob - x) < 1.5 && Math.abs(ir.top + ir.height / 2 - y) < 1.5 && hr.bottom < y - 25
+      && br.left >= wr.left && br.right <= wr.right && br.top >= wr.top && br.bottom <= wr.bottom, JSON.stringify([knob, x, ir.top + ir.height / 2, y, hr.bottom]));
+    ev("pointermove", x + 4, y, 71);
+    check("dim: a trembling finger changes nothing", calls.length === n);
+    const up = (p) => x + 6 + (ir.left + ir.width - 11 - x - 6) * p; // the share p of the way to 100 %
+    check("dim: the whole range in 150 px", Math.abs(ir.width - 172) < 1, ir.width);
+    ev("pointermove", up(1 / 6), y, 71); ev("pointermove", up(1 / 3), y, 71); ev("pointermove", up(0.5), y + 50, 71);
+    check("dim: sent at once, then not on every move", calls.length === n + 1 && calls[n][1] === "turn_on" && calls[n][2].brightness_pct === 50, JSON.stringify(calls.slice(n)));
+    ev("pointerup", up(0.5), y + 50, 71);
+    const last = calls[calls.length - 1];
+    check("dim: let go - the last level is sent, the slider goes", box.hidden && last[2].brightness_pct === 70 && last[2].entity_id === id, JSON.stringify(last));
+    check("dim: the plan did not move, the lamp was not toggled", svg.getAttribute("viewBox") === vb0 && !calls.slice(n).some((c) => c[1] === "toggle"));
+    sr.getElementById("fc-undo").querySelector("[data-undo]").click();
+    check("dim: undo brings the level before it back", calls[calls.length - 1][2].brightness === 102, JSON.stringify(calls[calls.length - 1]));
+    // held and let go: the slider stays, with the details
+    n = calls.length;
+    ev("pointerdown", x, y, 72); await tick(650); ev("pointerup", x, y, 72);
+    check("dim: let go without moving - the slider stays, nothing switched", !box.hidden && calls.length === n && Math.abs(box.querySelector("input").offsetWidth - ir.width) < 1, box.querySelector("input").offsetWidth);
+    const inp = box.querySelector("input"); inp.value = 0; inp.dispatchEvent(new Event("input")); inp.dispatchEvent(new Event("change"));
+    check("dim: the slider at 0 turns the lamp off", calls[calls.length - 1][1] === "turn_off", JSON.stringify(calls.slice(n)));
+    box.querySelector("[data-details]").click();
+    check("dim: Details opens the lamp's window", box.hidden && info === id, info);
+    // a touch beside it puts it away and switches nothing
+    ev("pointerdown", x, y, 73); await tick(650); ev("pointerup", x, y, 73);
+    n = calls.length;
+    ev("pointerdown", x, y, 74); ev("pointerup", x, y, 74);
+    check("dim: a touch beside the slider only closes it", box.hidden && calls.length === n, JSON.stringify(calls.slice(n)));
+    // a second finger: the zoom, not the lamp
+    ev("pointerdown", x, y, 75); await tick(650); ev("pointerdown", x + 80, y, 76); ev("pointermove", x + 120, y, 76);
+    check("dim: a second finger closes the slider, nothing switched", box.hidden && calls.length === n, JSON.stringify(calls.slice(n)));
+    ev("pointerup", x + 120, y, 76); ev("pointerup", x, y, 75);
+    sr.querySelectorAll("#zoom button")[2].click();
+    // an off lamp: lit by the drag
+    el.hass = dl({ state: "off", attributes: { friendly_name: "Lamp", supported_color_modes: ["brightness"] } });
+    await tick(60);
+    n = calls.length;
+    ev("pointerdown", x, y, 77); await tick(650); const i0 = box.querySelector("input").getBoundingClientRect(), q = x + 6 + (i0.right - 11 - x - 6) * 0.25;
+    ev("pointermove", q, y, 77); ev("pointerup", q, y, 77);
+    check("dim: an unlit lamp starts from 0 and lights up", calls.length === n + 1 && calls[n][2].brightness_pct === 25, JSON.stringify(calls.slice(n)));
+    // dimmed down to 0, then tapped: back to what it was, not to the last percent on the way
+    el.hass = dl({ state: "on", attributes: { friendly_name: "Lamp", supported_color_modes: ["brightness"], brightness: 128 } });
+    await tick(60);
+    ev("pointerdown", x, y, 79); await tick(650); ev("pointermove", x - 60, y, 79); ev("pointermove", x - 150, y, 79); ev("pointerup", x - 150, y, 79);
+    check("dim: all the way left turns it off", calls[calls.length - 1][1] === "turn_off", JSON.stringify(calls[calls.length - 1]));
+    el.hass = dl({ state: "off", last_changed: new Date().toISOString(), attributes: { friendly_name: "Lamp", supported_color_modes: ["brightness"] } });
+    await tick(450);
+    ev("pointerdown", x, y, 80); ev("pointerup", x, y, 80);
+    check("dim: a tap after it lights up as bright as before", calls[calls.length - 1][1] === "turn_on" && calls[calls.length - 1][2].brightness === 128, JSON.stringify(calls[calls.length - 1]));
+    await tick(450); ev("pointerdown", x, y, 81); ev("pointerup", x, y, 81);
+    check("dim: only once - then the lamp's own memory", calls[calls.length - 1][1] === "toggle", JSON.stringify(calls[calls.length - 1]));
+    // dim: false, or an action of your own: as before
+    const was = el._config.dim; info = null;
+    el._config.dim = false;
+    ev("pointerdown", x, y, 78); await tick(650); ev("pointerup", x, y, 78);
+    check("dim: false - a hold opens the details at once", box.hidden && info === id, info);
+    el._config.dim = was;
+    sr.getElementById("fc-undo").hidden = true;
+    el.hass = hass; info = null;
+    await tick(60);
+  }
   // a mouse over the lamp: what a click and a hold do
   {
     const tip = sr.getElementById("fc-tip");
@@ -1075,6 +1148,38 @@ if (shot) {
     let mi = null; ex.addEventListener("hass-more-info", (e) => { mi = e.detail.entityId; });
     tapAt(sx.querySelector('#room-climate text[data-temp="sensor.kitchen_temperature"]'), 64);
     check("actions: a reading without an action opens its sensor", mi === "sensor.kitchen_temperature", mi);
+    // a held camera is a camera: never the brightness of its spotlight
+    {
+      const cam = sx.querySelector('[data-entity-camera="camera.front_door"] .camera-mark').getBoundingClientRect(), n1 = calls.length;
+      const at = (t) => wx.dispatchEvent(new PointerEvent(t, { clientX: cam.left + cam.width / 2, clientY: cam.top + cam.height / 2, pointerId: 65, bubbles: true }));
+      mi = null; at("pointerdown"); await tick(650);
+      const shown = !sx.getElementById("fc-dim").hidden;
+      at("pointerup");
+      check("dim: a held camera never gets the slider", !shown && sx.getElementById("fc-dim").hidden && calls.length === n1 && String(mi).startsWith("camera."), mi);
+    }
+  }
+
+  // devices lying on each other: a tap takes the one on top
+  {
+    const at = [300, 300], stack = {
+      oven: { id: "st-oven", type: "appliance", kind: "oven", entity: "switch.st_oven", hit: [270, 270, 60, 60], glow: { at, r: 75 } },
+      microwave: { id: "st-micro", type: "appliance", kind: "microwave", entity: "switch.st_microwave", hit: [275, 275, 50, 40], glow: { at, r: 75 } },
+      motion: { id: "st-motion", type: "motion", entity: "binary_sensor.st_motion", at, range: 200 },
+      hood: { id: "st-hood", type: "appliance", kind: "hood", entity: "fan.st_hood", hit: [265, 265, 70, 70], glow: { at, r: 75 } },
+    };
+    const house = await (await fetch(MODEL)).json();
+    const own = house.devices || []; // the ground floor is the model itself
+    for (const [order, want] of [["motion microwave oven", "switch.st_oven"], ["motion oven microwave", "switch.st_microwave"],
+      ["oven microwave motion", "binary_sensor.st_motion"], ["oven hood", "switch.st_oven"]]) {
+      house.devices = [...own, ...order.split(" ").map((k) => stack[k])];
+      const url = URL.createObjectURL(new Blob([JSON.stringify(house)], { type: "application/json" }));
+      const es = await mount({ model: url }, fakeHass("night"), 900);
+      const last = es.shadowRoot.querySelector("#st-oven .hit-area");
+      const r = last && last.getBoundingClientRect();
+      const got = r && es._hit(r.left + r.width / 2, r.top + r.height / 2);
+      check("order: " + order + " - the tap takes " + want, got === want, got);
+      es.remove(); URL.revokeObjectURL(url);
+    }
   }
 
   // maps: periods, comparing with the period before, energy in the rooms, signal

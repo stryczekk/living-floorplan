@@ -123,6 +123,7 @@ floor: first-floor                 # open on this floor
 | `show_floors`, `show_zoom` | `true` | the floor buttons, the zoom buttons |
 | `show_room_names` | `false` | room names on the plan |
 | `hold_action` | `insights` | `more-info` - always Home Assistant's own dialog, also when Entity Insights is installed |
+| `dim` | `true` | a hold on a dimmable light opens its brightness slider, details one tap further; `false` - a hold opens the details at once. A `hold_action` of your own for a light still wins |
 | `lock_action` | `more-info` | `hold` - a lock / door strike opens after holding it 0.8 s (a tap never opens it) |
 | `undo` | `true` | the bar with *Undo* after a tap that switched something (small, in a corner, on a phone); `false` - none |
 | `fixture_tap` | `toggle` | a two-circuit chandelier: `toggle` - a tap lights the smaller circuit, the next turns it off; `cycle` - smaller, both, off |

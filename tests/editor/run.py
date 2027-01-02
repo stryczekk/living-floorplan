@@ -1401,6 +1401,32 @@ try:
     check("turned by hand (R): it keeps that turn by a wall", D[3]["beam_dir"] == 270 and D[3]["hit"][1] != 120, D[3])
     key("Escape")
 
+    # devices lying on each other: an oven on a microwave on a motion sensor, a fridge aside
+    ev("""(() => { const m = floorplanEditor.emptyModel(), at = [500, 400], glow = {at, r: 75};
+      m.devices = [{id: 'oven', type: 'appliance', kind: 'oven', entity: '', hit: [470, 370, 60, 60], glow, beam_dir: 180},
+        {id: 'micro', type: 'appliance', kind: 'microwave', entity: '', hit: [475, 375, 50, 50], glow, beam_dir: 180},
+        {id: 'motion', type: 'motion', entity: '', at},
+        {id: 'fridge', type: 'appliance', kind: 'fridge', entity: '', hit: [800, 370, 60, 60], glow: {at: [830, 400], r: 75}, beam_dir: 180}];
+      floorplanEditor.load(m, ''); return 1; })()"""); time.sleep(0.3)
+    order = lambda: ev("floorplanEditor.model.devices.map(d => d.id).join()")
+    picked = lambda: ev("(floorplanEditor.model.devices[(floorplanEditor.state.selDev || {}).i] || {}).id")
+    key("v"); click([830, 400])
+    check("order: a device on its own has no order buttons", picked() == "fridge" and not ev("!!document.getElementById('do-up')"), picked())
+    key("Escape"); click([500, 372])
+    check("order: the oven taken by its edge, nothing under it", picked() == "oven" and ev("document.getElementById('do-down').disabled && !document.getElementById('do-up').disabled"), picked())
+    ev("document.getElementById('do-up').click(); 1"); time.sleep(0.2)
+    check("order: one step up, still selected", order() == "micro,oven,motion,fridge" and picked() == "oven", order())
+    key("]", shift=True)
+    check("order: Shift+] brings it to the front", order() == "micro,motion,oven,fridge" and picked() == "oven", order())
+    check("order: drawn last", ev("[...document.querySelectorAll('#plan #lights > g')].map(g => g.id).filter(i => ['micro', 'motion', 'oven'].includes(i)).join()") == "micro,motion,oven")
+    key("Escape"); click([500, 400])
+    check("order: a click takes the one on top, not the hidden sensor", picked() == "oven", picked())
+    key("[")
+    check("order: [ one step down", order() == "micro,oven,motion,fridge", order())
+    key("z", ctrl=True)
+    check("order: undone", order() == "micro,motion,oven,fridge", order())
+    key("Escape")
+
     # 18f8s. kitchen appliances and TV / audio: their own palette groups, each drawn as itself
     ev("floorplanEditor.load(floorplanEditor.emptyModel(), ''); 1")
     key("d")

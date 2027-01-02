@@ -30,6 +30,7 @@ import { icon, tiles } from "./ui-icons.js";
 import { prettyJson } from "./json-pretty.js";
 import { mergeWalls } from "./walls-merge.js";
 import { FURNITURE_GROUPS, FURNITURE_SIZE as FURN_SIZES, pieceShape, drawnShape, stairVoids } from "../generator/furniture.js";
+import { stackOf, reorderDevice, topDeviceAt } from "./device-order.js";
 import { uniquePieceId, makePiece, placePiece, pieceAt, pieceCorners, backToWall, pieceHandles, resizeTo, clusters, splitPieces, turnPieces, reorder } from "./furniture-edit.js";
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -1940,7 +1941,12 @@ function deviceAt(p) {
   const r = 10 / S.view.s;
   let best = null, bd = r;
   for (const h of handles(S.model)) { const d = len(sub(p, h.p)); if (d <= bd) { best = h; bd = d; } }
-  if (best) return best;
+  const device = (i) => ({ list: "devices", i, bulb: 0, p: anchor("devices", S.model.devices[i]) });
+  if (best) {
+    // a device hidden under another one here: the one on top
+    const top = best.list === "devices" ? topDeviceAt(S.model, p, best.i) : null;
+    return top === null ? best : device(top);
+  }
   // anywhere along festive lights
   const li = (S.model.lights || []).findIndex((l) => isLineLight(l) && len(sub(onPolyline(l.rail, p), p)) <= r);
   if (li >= 0) return { list: "lights", i: li, bulb: 0, p: anchor("lights", S.model.lights[li]) };
@@ -1948,12 +1954,8 @@ function deviceAt(p) {
   const tree = (S.model.lights || []).findIndex((l) => l.kind === "christmas_tree" && len(sub(p, l.bulbs[0])) <= (l.size || 120) / 2);
   if (tree >= 0) return { list: "lights", i: tree, bulb: 0, p: anchor("lights", S.model.lights[tree]) };
   // anywhere on a device's outline (a TV, an A/C, an appliance): that device, not the room under it
-  const list = S.model.devices || [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const h = list[i].hit;
-    if (h && p[0] >= h[0] && p[0] <= h[0] + h[2] && p[1] >= h[1] && p[1] <= h[1] + h[3]) return { list: "devices", i, bulb: 0, p: anchor("devices", list[i]) };
-  }
-  return null;
+  const top = topDeviceAt(S.model, p);
+  return top === null ? null : device(top);
 }
 const camRad = (deg) => (deg * Math.PI) / 180;
 function cameraHandles(c) {
@@ -2167,6 +2169,15 @@ function deleteDevice() {
   editDevice(() => { S.model[sd.list].splice(sd.i, 1); });
   S.selDev = null;
   renderPanel(); renderOverlay();
+}
+// the drawing order among the devices it overlaps
+function orderDevice(how) {
+  const sd = selDevice();
+  if (!sd || sd.list !== "devices") return;
+  const before = snapshot(), i = reorderDevice(S.model, sd.i, how);
+  if (i === sd.i) return;
+  S.selDev = { ...S.selDev, i };
+  commit(before);
 }
 // one form row; `kind`: "text" | "number" | "check"; set(x, value) changes the element
 function field(label, key, value, kind = "text", extra = "") {
@@ -2429,16 +2440,20 @@ function customParts(p) {
     });
   } finally { host.remove(); }
 }
+const ORDER_BUTTONS = [["back", "⤓", "Shift+["], ["down", "↓", "["], ["up", "↑", "]"], ["front", "⤒", "Shift+]"]];
+// the drawing order buttons; `off(how)`: nothing to move past that way
+function orderButtons(prefix, off = () => false) {
+  return `<div class="row"><span>${t("order")}</span><span class="turn">${ORDER_BUTTONS.map(([how, sign, key]) =>
+    `<button id="${prefix}-${how}" title="${key}"${off(how) ? " disabled" : ""}>${sign}</button>`).join("")}</span></div>`;
+}
 // the drawing order and grouping buttons (one piece or several)
 function orderRow(grouped, many) {
-  return `<div class="row"><span>${t("order")}</span><span class="turn">
-      <button id="fo-back" title="Shift+[">⤓</button><button id="fo-down" title="[">↓</button>
-      <button id="fo-up" title="]">↑</button><button id="fo-front" title="Shift+]">⤒</button></span></div>
+  return `${orderButtons("fo")}
     ${many && !grouped ? `<button id="fg-group" title="Ctrl+G">${t("group")}</button>` : ""}
     ${grouped ? `<button id="fg-ungroup" title="Ctrl+Shift+G">${t("ungroup")}</button>` : ""}`;
 }
 function wireOrder() {
-  for (const [id, how] of [["fo-back", "back"], ["fo-down", "down"], ["fo-up", "up"], ["fo-front", "front"]]) $(id).onclick = () => orderPieces(how);
+  for (const [how] of ORDER_BUTTONS) $("fo-" + how).onclick = () => orderPieces(how);
   if ($("fg-group")) $("fg-group").onclick = groupPieces;
   if ($("fg-ungroup")) $("fg-ungroup").onclick = ungroupPieces;
 }
@@ -2705,6 +2720,11 @@ function devicePanel(box) {
     }
     if (rotatable(sd)) form += `<div class="row"><span>${t("turn")}</span><span class="turn">` +
       `<button id="dv-ccw" title="Shift+R">↺ 90°</button><button id="dv-cw" title="R">↻ 90°</button></span></div>`;
+    if (sd.list === "devices") {
+      // lying on or under other devices: which one is on top
+      const { below, above } = stackOf(S.model, sd.i);
+      if (below.length || above.length) form += orderButtons("do", (how) => !(how === "up" || how === "front" ? above : below).length);
+    }
     form += `<button id="dv-del" class="danger">${t("delete_device")}</button>`;
   }
   box.innerHTML = form;
@@ -2718,6 +2738,7 @@ function devicePanel(box) {
       editDevice((y) => sets[k](y, v));
     };
   });
+  for (const [how] of ORDER_BUTTONS) if ($("do-" + how)) $("do-" + how).onclick = () => orderDevice(how);
   if ($("dv-del")) $("dv-del").onclick = deleteDevice;
   if ($("dv-unstack")) $("dv-unstack").onclick = unstack;
   box.querySelectorAll("[data-rdel]").forEach((bt) => { bt.onclick = () => editDevice((y) => { y.items.splice(Number(bt.dataset.rdel), 1); }); });
@@ -3550,6 +3571,11 @@ window.addEventListener("keydown", (ev) => {
   if ((k === "Delete" || k === "Backspace") && selDevice()) { deleteDevice(); return; }
   if ((k === "Delete" || k === "Backspace") && S.selFurn !== null) { deletePiece(); return; }
   if (S.selFurn !== null && (ev.ctrlKey || ev.metaKey) && k.toLowerCase() === "g") { ev.preventDefault(); ev.shiftKey ? ungroupPieces() : groupPieces(); return; }
+  if (selDevice() && "[]{}".includes(k)) {
+    const all = ev.shiftKey || k === "{" || k === "}";
+    orderDevice(k === "]" || k === "}" ? (all ? "front" : "up") : all ? "back" : "down");
+    return;
+  }
   if (S.selFurn !== null && (k === "]" || k === "}")) { orderPieces(ev.shiftKey || k === "}" ? "front" : "up"); return; }
   if (S.selFurn !== null && (k === "[" || k === "{")) { orderPieces(ev.shiftKey || k === "{" ? "back" : "down"); return; }
   if ((k === "Delete" || k === "Backspace") && S.selRoom !== null) { $("rm-del")?.click(); return; }
